@@ -205,6 +205,9 @@ class GitCommitsCollector:
                   max_commits: Optional[int] = None) -> RepoScanResult:
         """
         Scan a repo for AI-authored commits by cloning it.
+        minimum 10 commits a month avg
+        minimum 10 total AI commits used
+        minimum 5 unique authors
 
         Args:
             repo_full_name: Full repo name like "n8n-io/n8n"
@@ -239,15 +242,13 @@ class GitCommitsCollector:
             # Quick checks for inclusions
             author_count = self.get_unique_author_count(clone_path)
             if author_count < 5:
-                result.exclusion_reason = f"Skipping {repo_full_name}: only {author_count} unique authors (< 5 required)"
+                result.exclusion_reason = f"Skipping {repo_full_name}: only {author_count} unique authors (>= 5 required)"
                 return result
 
             commits_per_month = self.get_avg_commits(clone_path)
             if commits_per_month < 10:
                 result.exclusion_reason = f"Skipping {repo_full_name}: Too few avg commits, only {commits_per_month} per month detected (>= 10 required)"
                 return result
-
-            human_authors = set()
 
             # Parse and scan commits
             for commit_data in self._parse_commits(log_output, repo_full_name):
@@ -296,11 +297,6 @@ class GitCommitsCollector:
                     )
                     result.ai_commits.append(ai_commit)
                     tools_count[detection["tool_key"]] = tools_count.get(detection["tool_key"], 0) + 1
-                else:
-                    # It's a probably a human commit. Track the unique author email or name
-                    author_email = commit_data.get("author_email", "").lower().strip()
-                    if author_email:
-                        human_authors.add(author_email)
 
             result.tools_found = tools_count
 
@@ -310,9 +306,7 @@ class GitCommitsCollector:
                 logger.info(f"   Cleaning up clone...")
                 shutil.rmtree(clone_path, ignore_errors=True)
 
-        if len(human_authors) < 5:
-            result.exclusion_reason = f"Skipping {repo_full_name}: only {len(human_authors)} unique non AI authors (> 5 required)"
-        elif len(result.ai_commits) < 10:
+        if len(result.ai_commits) < 10:
             result.exclusion_reason = f"Skipping {repo_full_name}: only {len(result.ai_commits)} AI commits found (>= 10 required)"
         else:
             logger.info(f"✅ Scanned {result.total_commits_scanned} commits, found {len(result.ai_commits)} AI commits")

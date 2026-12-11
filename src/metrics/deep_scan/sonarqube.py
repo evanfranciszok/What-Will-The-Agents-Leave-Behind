@@ -69,6 +69,7 @@ def run_sonarqube_analysis(
         # Run sonar-scanner via Docker
         scanner_cmd = [
             "docker", "run", "--rm",
+            "--cpuset-cpus=\"0\"",
             "--platform=linux/amd64",  # Required for ARM Macs
             "--network=host",
             "-v", f"{repo_dir}:/usr/src",

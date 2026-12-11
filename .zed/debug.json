@@ -29,5 +29,22 @@
       "200",
       // "--force"
     ]
+  },
+  {
+    "label": "Debug metadata",
+    "request": "launch",
+    "adapter": "Debugpy",
+
+    "envFile": "$ZED_WORKTREE_ROOT/collection/.env",
+    "program": "$ZED_WORKTREE_ROOT/collection/main.py",
+    "cwd": "$ZED_WORKTREE_ROOT/collection",
+    "python": "$ZED_WORKTREE_ROOT/venv/bin/python",
+
+    "args": [
+      "metadata",
+      "result/ai_repos.json",
+      "-o",
+      "result/ai_repos_with_metadata.json"
+    ]
   }
 ]

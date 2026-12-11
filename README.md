@@ -1,147 +1,38 @@
-# Debt Behind the AI Boom
+# What Will the Agents Leave Behind? An Empirical Study of AI-Induced Legacy Code in Established Projects
+Replication package for the paper based on the works of:
+>Yue Liu, Ratnadira Widyasari, Yanjie Zhao, Ivana Clairine Irsan, Junkai Chen, and David Lo. Debt> Behind the AI Boom: A Large-Scale Empirical Study of AI-Generated Code in the Wild, April 2026. arXiv:2603.28592 [cs.SE]. URL: http://arxiv.org/ abs/2603.28592, doi:10.48550/arXiv.2603.28592.
 
-Replication package for the paper:
+# Repoduce
 
-> **Debt Behind the AI Boom: A Large-Scale Empirical Study of AI-Generated Code in the Wild**
-> Yue Liu, Ratnadira Widyasari, Yanjie Zhao, Ivana Clairine Irsan, Junkai Chen, David Lo
-> [arXiv:2603.28592](https://arxiv.org/abs/2603.28592)
-> 📦 Data: [huggingface.co/datasets/yueyuel/tech-debt-ai-coding](https://huggingface.co/datasets/yueyuel/tech-debt-ai-coding)
+Run the following steps:
 
-We mined 302.6K AI-authored commits from 6,299 GitHub repositories across five
-AI coding assistants (GitHub Copilot, Claude, Cursor, Gemini, Devin), ran static
-analysis before and after each commit, and tracked whether the introduced issues
-still survive in the codebase today.
+## Collection part
 
-**Key finding:** 484K issues were introduced; **22.7%** still survive at HEAD,
-including issues introduced more than nine months earlier.
-
----
-
-## Repository layout
-
-```
-tech-debt-ai-coding/
-├── collection/         Phase 1 — discover and label AI-authored commits on GitHub
-├── src/                Phase 2-3 — static analysis, lifecycle tracking, reporting
-├── scripts/            CLI entry points (run_pipeline.py, batch_analyze.py, regenerate_issue_survival.py)
-├── data/               Inputs: 6,299-repo manifest, validation labels, commit lists
-├── results/out/        Outputs: per-repo metrics + aggregate_summary.json
-├── main.py             Interactive menu (analyze, view results, dashboard)
-└── README.md           You are here
-```
-
-The repository ships **two demo repos** (`superagent-ai/superagent` and
-`microsoft/data-formulator`) so the dashboard works out of the box. The
-full 6,299-repo dataset lives on [Hugging Face](https://huggingface.co/datasets/yueyuel/tech-debt-ai-coding) — see *Data downloads* below.
-
----
-
-## Quick start (no setup, ~30 seconds)
-
-View the paper's results in the interactive dashboard:
-
+1. Set up the collection with the following commands (<1 min)
 ```bash
-git clone https://github.com/yueyueL/tech-debt-ai-coding.git
-cd tech-debt-ai-coding
-python3 main.py
-# → 5 (Open dashboard) → browser opens
+python3 -m venv venv
+source venv/bin/activate
+cd collection
+echo GITHUB_TOKEN="YourTokenHere" > .env
 ```
-
-You'll see the aggregate numbers, top rules, and per-repo browser for the two
-demo repos. Hit Ctrl+C in the terminal to stop the server.
-
----
-
-## Reproduction tiers
-
-| Tier | What you do | Time | Disk | Needs |
-|---|---|---|---|---|
-| **T1** | Browse `results/out/aggregate_summary.json` via the dashboard (above) | <1 min | 0 GB | Python 3.10+ |
-| **T2** | Re-aggregate from saved per-repo metrics | ~5 min | ~10 GB | Python 3.10+, [`results-out.zip`](#data-downloads) |
-| **T3** | Re-run the full pipeline from raw commits | days | ~500 GB | Python 3.10+, Pylint, ESLint, Semgrep, git, [`commits.zip`](#data-downloads) |
-
-### T2 — Re-aggregate
-
+2. Run the following command to scan discover repositories (~7 hours)
 ```bash
-# 1. Download results-out.zip from Hugging Face (see Data downloads).
-hf download yueyuel/tech-debt-ai-coding results-out.zip --repo-type dataset --local-dir .
-unzip results-out.zip -d results/
-
-# 2. Re-aggregate
-python3 -m src.reporting.aggregate --out-dir results/out
+python3 main.py top-scan --languages "C#,Java" --min-stars 100 --since 2025-10-01 --created-before 2023-11-01 --max-pages 300
 ```
+Execute this from the collection folder or change main.py to collection/main.py.
+You can use "`--limit 1`" to test if the flow works.
+This command can be stopped of half way and the analysis part will resume where it left off on restart, This will not work for the first part where it collects data from github part.
 
-Compare the new `results/out/aggregate_summary.json` to the one shipped here.
+## Analysis part
 
-### T3 — Full re-run from raw commits
 
-```bash
-# 1. Download commits.zip from Hugging Face (see Data downloads).
-hf download yueyuel/tech-debt-ai-coding commits.zip --repo-type dataset --local-dir data/
-unzip data/commits.zip -d data/
 
-# 2. Install analyzer dependencies
-pip install pylint semgrep            # Python analyzers
-npm install                           # JavaScript: ESLint + plugins (uses src/config/eslint.config.mjs)
-
-# 3. Run the pipeline on one repo (smoke test, ~2 min)
-python3 scripts/run_pipeline.py --input data/commits/superagent-ai_superagent_commits.json
-
-# 4. Run on all 6,299 (very long)
-python3 main.py     # → 2 (Batch analyze) → directory: data/commits
-```
-
----
-
-## Data downloads
-
-The full data is too large to ship in Git. Both bundles are hosted on **Hugging Face**:
-
-**📦 Dataset:** <https://huggingface.co/datasets/yueyuel/tech-debt-ai-coding>
-
-| Bundle | Contents |
-|---|---|
-| `commits.zip` | All 6,299 `<repo>_commits.json` files (input to T3) |
-| `results-out.zip` | Per-repo `debt_metrics.json`, `issue_survival.json`, `lifecycle_metrics.json`, `destiny_metrics.json`, `summary.json` and `debug/` for all 6,299 repos (input to T2) |
-
-Download with the `huggingface_hub` client (resumes automatically if interrupted):
-
-```bash
-pip install -U huggingface_hub
-hf download yueyuel/tech-debt-ai-coding results-out.zip --repo-type dataset --local-dir .
-hf download yueyuel/tech-debt-ai-coding commits.zip     --repo-type dataset --local-dir .
-```
-
-After downloading, follow the **T2** / **T3** commands above to plug them in.
-
----
-
-## What's in `data/`
-
-| File | Purpose |
-|---|---|
-| `focused_repos.json` | Manifest of the 6,299 analyzed repos (the paper's dataset) |
-| `ai_repos.csv` | Repo metadata (stars, language, primary AI tool) |
-| `commits/` | 2 demo `<repo>_commits.json` files; full 6,299 in `commits.zip` |
-| `validation/` | The 100+100 manually labelled samples used in §IV-D (Cohen's κ) |
-| `exploratory/` | Intermediate JSON outputs from paper-example finder scripts |
-
-See [`data/README.md`](data/README.md) for schema details.
-
----
-
-## Citation
+# Citation
 
 ```bibtex
-@article{liu2026techdebt,
-  title         = {Debt Behind the AI Boom: A Large-Scale Empirical Study of
-                   AI-Generated Code in the Wild},
-  author        = {Liu, Yue and Widyasari, Ratnadira and Zhao, Yanjie and
-                   Irsan, Ivana Clairine and Chen, Junkai and Lo, David},
-  year          = {2026},
-  eprint        = {2603.28592},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.SE}
+@article{Franciszok2027agentlegacy,
+  title         = {What Will the Agents Leave Behind? An Empirical Study of AI-Induced Legacy Code in Established Projects},
+  author        = {Franciszok, Evan},
+  year          = {2027}
 }
 ```
-

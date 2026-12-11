@@ -408,6 +408,7 @@ def _fetch_top_repos_from_github(min_stars: int, created_before: str,
         skew_direction = 0
         current_star_repo_count = 0
 
+        # balance the star range to retrieve all repos and prevent the 1000 repo cap from github from limiting the search
         while True:
             star_query = f"stars:>={lowest_star} " if star_increment is None else f"stars:{lowest_star}..{lowest_star+star_increment-1} "
             response = session.get(
@@ -416,18 +417,18 @@ def _fetch_top_repos_from_github(min_stars: int, created_before: str,
                 timeout=30,
             )
             current_star_repo_count = response.json().get("total_count", 0)
-            if 600 <= current_star_repo_count <= upper_query_limit:
+            if 400 <= current_star_repo_count <= upper_query_limit:
                 break
             elif current_star_repo_count > upper_query_limit:
                 if increment_idx == 0:
-                    logger.warning(" ⚠️ query can not be smaller and still overflows, can not capture all results")
+                    logger.warning(" ⚠️ query star range cannot be smaller and will overflow, cannot capture all results")
                     break
                 if skew_direction in (0, -1): # prevent infinite switching between star count but might cause missing some repos
                     increment_idx -= 1
                     skew_direction = -1
                 else:
                     break # prevent infinite switching
-            else:  # current_star_repo_count < 600
+            else:  # current_star_repo_count < 500
                 # Move to a larger star threshold
                 if increment_idx == len(increment_set) - 1:
                     star_increment = None # No upper limit
@@ -724,7 +725,7 @@ def cmd_metadata(args):
     else:
         print(f"❌ File not found: {args.input}")
         sys.exit(1)
-
+    # return
     if collector.repos:
         output_path = args.output or args.input
         save_callback = lambda: collector.save(output_path)
