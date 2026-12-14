@@ -8,9 +8,9 @@
     "request": "launch",
     "adapter": "Debugpy",
 
-    "envFile": "$ZED_WORKTREE_ROOT/collection/.env",
-    "program": "$ZED_WORKTREE_ROOT/collection/main.py",
-    "cwd": "$ZED_WORKTREE_ROOT/collection",
+    "envFile": "$ZED_WORKTREE_ROOT/.env",
+    "program": "$ZED_WORKTREE_ROOT/main.py",
+    // "cwd": "$ZED_WORKTREE_ROOT",
     "python": "$ZED_WORKTREE_ROOT/venv/bin/python",
 
     "args": [
@@ -18,33 +18,48 @@
       "--languages",
       "C#",
       "--min-stars",
-      "100",
+      "10000",
       "--since",
       "2025-10-01",
       "--created-before",
       "2023-11-01",
       "--limit",
-      "10",
+      "4",
       "--max-pages",
-      "200",
-      // "--force"
+      "5",
+      "-o",
+      "results/test/topscan"
     ]
   },
   {
-    "label": "Debug metadata",
+    "label": "Debug batch analysis",
     "request": "launch",
     "adapter": "Debugpy",
 
-    "envFile": "$ZED_WORKTREE_ROOT/collection/.env",
-    "program": "$ZED_WORKTREE_ROOT/collection/main.py",
-    "cwd": "$ZED_WORKTREE_ROOT/collection",
+    "envFile": "$ZED_WORKTREE_ROOT/.env",
+    "program": "$ZED_WORKTREE_ROOT/main.py",
     "python": "$ZED_WORKTREE_ROOT/venv/bin/python",
 
     "args": [
-      "metadata",
-      "result/ai_repos.json",
-      "-o",
-      "result/ai_repos_with_metadata.json"
+      "batch-analyze",
+      "--input",
+      "results/test/topscan/info/top_scan_summary.json",
+      "--out-dir",
+      "results/test/batch/out",
+      "--repo-cache",
+      "results/test/batch/cache",
+      "--workers",
+      "2",
+      "--limit-repos",
+      "4",
+      "--limit-commits",
+      "20",
+      "--log-level",
+      "DEBUG",
+      "--cleanup",
+      "--parallel",
+      "2",
+      "--deep-scan"
     ]
   }
 ]

@@ -60,7 +60,7 @@ def _batch_analyze(config: dict) -> None:
 
     # Run in parallel across repos using the batch runner
     try:
-        from scripts.run_parallel import main as run_parallel_main
+        from scripts.batch_analyze import main as run_parallel_main
     except Exception as exc:
         print(f"{Colors.RED}Batch runner not available: {exc}{Colors.ENDC}")
         return

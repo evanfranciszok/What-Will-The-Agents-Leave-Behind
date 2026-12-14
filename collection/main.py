@@ -588,15 +588,17 @@ def cmd_top_scan(args):
     results_summary = []
     total = len(all_repos)
 
-    failed_criteria_path = output_dir / "scanned_but_failed_criteria.txt"
+    failed_criteria_path = output_dir / "info" / "scanned_but_failed_criteria.txt"
+    failed_criteria_path.parent.mkdir(parents=True, exist_ok=True)
+    failed_criteria_path.touch(exist_ok=True)
+
     scanned_but_failed = set()
-    if failed_criteria_path.exists():
-        with open(failed_criteria_path, "r", encoding="utf-8") as f:
-            scanned_but_failed = {
-                line.strip()
-                for line in f
-                if line.strip()
-            }
+    with open(failed_criteria_path, "r", encoding="utf-8") as f:
+        scanned_but_failed = {
+            line.strip()
+            for line in f
+            if line.strip()
+        }
 
 
     for i, repo_data in enumerate(all_repos):
@@ -615,6 +617,7 @@ def cmd_top_scan(args):
                     found_ai += 1
                     results_summary.append({
                         "full_name": repo_name,
+                        "file": str(output_path),
                         "stars": repo_data["stars"],
                         "ai_commits": existing.get("ai_commits_count", 0),
                         "tools": existing.get("tools_found", {}),
@@ -641,7 +644,7 @@ def cmd_top_scan(args):
                 skipped += 1
                 logger.info(f"   ⏩ {result.exclusion_reason}")
                 with open(
-                        output_dir / "scanned_but_failed_criteria.txt",
+                        output_dir / "info" / "scanned_but_failed_criteria.txt",
                         "a",
                         encoding="utf-8",
                     ) as f:
@@ -655,6 +658,7 @@ def cmd_top_scan(args):
                 found_ai += 1
                 results_summary.append({
                     "full_name": repo_name,
+                    "file": str(output_path),
                     "stars": repo_data["stars"],
                     "ai_commits": len(result.ai_commits),
                     "tools": result.tools_found,
@@ -686,7 +690,7 @@ def cmd_top_scan(args):
         "repos_with_ai": sorted(results_summary, key=lambda r: r["ai_commits"], reverse=True),
     }
 
-    summary_path = output_dir / "top_scan_summary.json"
+    summary_path = output_dir / "info" / "top_scan_summary.json"
     save_json(summary, str(summary_path))
 
     print()

@@ -32,7 +32,7 @@ from src.core.loaders import load_commits, save_results
 from src.core.gitops import clone_or_update_repo, ensure_commit, get_default_branch_head, is_ancestor
 from src.analyzers.debt import analyze_commit_debt
 from src.analyzers.lifecycle import analyze_commit_lifecycle
-from src.analyzers.destiny import analyze_code_destiny
+# from src.analyzers.destiny import analyze_code_destiny
 from src.metrics.issue_survival import analyze_issue_survival
 
 logger = logging.getLogger(__name__)
@@ -62,7 +62,7 @@ def analyze_repo_commits(
 ) -> Dict[str, Any]:
     """
     Run full analysis pipeline on commits from a single repo file.
-    
+
     Args:
         input_file: Path to JSON file with AI commits
         out_dir: Output directory for results
@@ -75,30 +75,30 @@ def analyze_repo_commits(
         limit: Max commits to analyze (0 = all)
         include_all_commits: If True, analyze all commits (default). If False, only analyze commits on main branch.
         deep_scan: If True, run extended analysis (e.g., lifecycle)
-        
+
     Returns:
         Summary dict with analysis results
     """
     # Load commits
     logger.info("Loading commits from %s", input_file)
     commits = list(load_commits(input_file))
-    
+
     if not commits:
         logger.warning("No commits found in %s", input_file)
         return {"status": "error", "message": "No commits found"}
-    
+
     # Apply limit
     if limit > 0 and len(commits) > limit:
         logger.info("Limiting to first %d commits (of %d)", limit, len(commits))
         commits = commits[:limit]
-    
+
     logger.info("Loaded %d commits", len(commits))
-    
+
     # Get repo info from first commit
     first_commit = commits[0]
     repo_name = first_commit.get("full_name") or first_commit.get("repo", "")
     repo_url = first_commit.get("repo_url", "")
-    
+
     if not repo_name and repo_url:
         # Extract repo name from URL
         if "github.com" in repo_url:
@@ -107,25 +107,25 @@ def analyze_repo_commits(
                 repo_name = f"{parts[-2]}/{parts[-1]}"
                 if repo_name.endswith(".git"):
                     repo_name = repo_name[:-4]
-    
+
     if not repo_name:
         logger.error("Could not determine repo name from commits")
         return {"status": "error", "message": "Could not determine repo name"}
-    
+
     logger.info("Repository: %s", repo_name)
-    
+
     # Setup output directory for this repo
     repo_folder = repo_name.replace("/", "_")
     repo_out_dir = out_dir / repo_folder
     repo_out_dir.mkdir(parents=True, exist_ok=True)
-    
+
     # Setup per-commit details directory (enabled by default)
     debug_dir = None
     if save_details:
         debug_dir = repo_out_dir / "debug"
         debug_dir.mkdir(parents=True, exist_ok=True)
         logger.info("Saving per-commit details to %s", debug_dir)
-    
+
     # Clone or update repo
     logger.info("Cloning/updating repository...")
     try:
@@ -137,9 +137,9 @@ def analyze_repo_commits(
     except Exception as e:
         logger.error("Failed to clone repo: %s", e)
         return {"status": "error", "message": f"Clone failed: {e}"}
-    
+
     logger.info("Repo ready at %s", repo_dir)
-    
+
     # Get default branch HEAD for filtering
     try:
         branch_name, head_sha = get_default_branch_head(repo_dir)
@@ -147,7 +147,7 @@ def analyze_repo_commits(
     except Exception as e:
         logger.warning("Could not determine default branch: %s", e)
         head_sha = None
-    
+
     # Load checkpoint if exists
     checkpoint = {}
     if checkpoint_file and checkpoint_file.exists():
@@ -156,9 +156,9 @@ def analyze_repo_commits(
             logger.info("Loaded checkpoint with %d completed commits", len(checkpoint.get("completed", [])))
         except Exception:
             checkpoint = {}
-    
+
     completed_shas = set(checkpoint.get("completed", []))
-    
+
     # Analyze commits
     debt_results = []
     lifecycle_results = []
@@ -166,23 +166,23 @@ def analyze_repo_commits(
     skipped_not_ancestor = 0
     skipped_completed = 0
     errors = 0
-    
+
     total = len(commits)
     start_time = time.time()
-    
+
     for i, commit in enumerate(commits, 1):
         sha = commit.get("sha")
         ai_tool = commit.get("ai_tool") or commit.get("tool", "unknown")
-        
+
         if not sha:
             logger.warning("Commit missing SHA, skipping")
             continue
-        
+
         # Skip if already completed
         if sha in completed_shas:
             skipped_completed += 1
             continue
-        
+
         # Ensure commit is available locally
         try:
             ensure_commit(repo_dir, sha)
@@ -190,7 +190,7 @@ def analyze_repo_commits(
             logger.warning("Could not fetch commit %s: %s", sha[:8], e)
             errors += 1
             continue
-        
+
         # Check if commit is ancestor of HEAD (on main branch)
         # Skip this check if include_all_commits is True (default)
         if not include_all_commits and head_sha:
@@ -200,7 +200,7 @@ def analyze_repo_commits(
                     continue
             except Exception:
                 pass  # Proceed anyway if check fails
-        
+
         # Log progress
         elapsed = time.time() - start_time
         rate = i / elapsed if elapsed > 0 else 0
@@ -209,7 +209,7 @@ def analyze_repo_commits(
             "[%d/%d] Analyzing commit %s (%s) - %.1f commits/min, ETA: %.1f min",
             i, total, sha[:8], ai_tool, rate * 60, eta / 60
         )
-        
+
         # Analyze commit
         try:
             # 1. Debt Analysis (always run)
@@ -224,7 +224,7 @@ def analyze_repo_commits(
             )
             debt_results.append(debt_result)
             completed_shas.add(sha)
-            
+
             # 2. Lifecycle Analysis (ALWAYS RUN - core research metric)
             # Tracks file survival, churn, fixes, refactoring after AI commits.
             # Previously gated behind deep_scan flag, but this is essential for
@@ -242,7 +242,7 @@ def analyze_repo_commits(
                     )
                 except Exception as e:
                     logger.warning("Lifecycle analysis failed for %s: %s", sha[:8], e)
-            
+
             # 3. Destiny Analysis (ALWAYS RUN - Code Survival)
             # Tracks syntactic line survival (git blame)
             # This is distinct from deep_scan (CodeQL/SonarQube) which is optional
@@ -255,7 +255,7 @@ def analyze_repo_commits(
                 )
             except Exception as e:
                 logger.warning("Destiny analysis failed for %s: %s", sha[:8], e)
-            
+
             # Collect lifecycle and destiny results for output files
             if lifecycle_result:
                 lifecycle_results.append(lifecycle_result)
@@ -263,7 +263,7 @@ def analyze_repo_commits(
                 # Add repo info for dashboard cross-referencing
                 destiny_result["repo"] = repo_name
                 destiny_results.append(destiny_result)
-            
+
             # Save per-commit detail file if enabled
             if debug_dir:
                 commit_debug_file = debug_dir / f"{sha[:8]}_{ai_tool}.json"
@@ -277,19 +277,19 @@ def analyze_repo_commits(
                         "message": commit.get("message", "")[:500] if commit.get("message") else "",
                         "timestamp": commit.get("commit_date") or commit.get("date", ""),
                     }
-                    
+
                     # Add debt debug info
                     if debt_result.get("_debug"):
                         commit_debug_data["debt_debug"] = debt_result["_debug"]
-                    
+
                     # Add lifecycle debug info (deep scan)
                     if lifecycle_result and lifecycle_result.get("_debug"):
                         commit_debug_data["lifecycle_debug"] = lifecycle_result["_debug"]
-                    
+
                     # Add destiny debug info
                     if destiny_result and destiny_result.get("file_details"):
                         commit_debug_data["destiny_debug"] = destiny_result["file_details"]
-                    
+
                     # Add summary analysis
                     commit_debug_data["analysis_summary"] = {
                         "debt": {
@@ -297,13 +297,13 @@ def analyze_repo_commits(
                             "issues_fixed": debt_result.get("summary", {}).get("total_issues_fixed", 0),
                         }
                     }
-                    
+
                     if lifecycle_result:
                         commit_debug_data["analysis_summary"]["lifecycle"] = {
                             "files_analyzed": lifecycle_result.get("code_files_analyzed", 0),
                             "files": lifecycle_result.get("files", []),
                         }
-                    
+
                     if destiny_result:
                         commit_debug_data["analysis_summary"]["destiny"] = {
                             "survival_rate": destiny_result.get("survival_rate", 0),
@@ -312,11 +312,11 @@ def analyze_repo_commits(
                             "lines_added": destiny_result.get("total_lines_added", 0),
                             "lines_still_exist": destiny_result.get("lines_still_exist", 0),
                         }
-                    
+
                     commit_debug_file.write_text(json.dumps(commit_debug_data, indent=2))
                 except Exception as e:
                     logger.warning("Could not save debug file for %s: %s", sha[:8], e)
-            
+
             # Save checkpoint periodically
             if checkpoint_file and i % 10 == 0:
                 checkpoint["completed"] = list(completed_shas)
@@ -324,34 +324,34 @@ def analyze_repo_commits(
         except Exception as e:
             logger.error("Error analyzing commit %s: %s", sha[:8], e)
             errors += 1
-    
+
     # Save final checkpoint
     if checkpoint_file:
         checkpoint["completed"] = list(completed_shas)
         checkpoint_file.write_text(json.dumps(checkpoint))
-    
+
     # Save debt results
     debt_file = repo_out_dir / "debt_metrics.json"
     save_results(debt_file, debt_results)
     logger.info("Saved debt metrics to %s", debt_file)
-    
+
     # Save lifecycle results (File Stability Analysis in dashboard)
     lifecycle_file = repo_out_dir / "lifecycle_metrics.json"
     save_results(lifecycle_file, lifecycle_results)
     logger.info("Saved lifecycle metrics to %s (%d commits)", lifecycle_file, len(lifecycle_results))
-    
+
     # Save destiny results (Code Survival / File Destiny in dashboard)
     destiny_file = repo_out_dir / "destiny_metrics.json"
     save_results(destiny_file, destiny_results)
     logger.info("Saved destiny metrics to %s (%d commits)", destiny_file, len(destiny_results))
-    
+
     # ========== ISSUE SURVIVAL ANALYSIS ==========
     # Extract all issues from debt results and check if they still exist at HEAD
     # This is the key research metric: "Do AI-introduced issues survive over time?"
     issue_survival_result = None
     if debt_results:
         logger.info("Running issue survival analysis...")
-        
+
         # Flatten all issues from debt results into the format expected by issue_survival
         all_issues_for_survival = []
         for debt_result in debt_results:
@@ -370,14 +370,14 @@ def analyze_repo_commits(
                         "severity": issue.get("severity", "unknown"),
                         "message": issue.get("message", ""),
                     })
-        
+
         if all_issues_for_survival:
             try:
                 issue_survival_result = analyze_issue_survival(
                     repo_dir=repo_dir,
                     commit_issues=all_issues_for_survival,
                 )
-                
+
                 # Save issue survival results
                 survival_file = repo_out_dir / "issue_survival.json"
                 save_results(survival_file, issue_survival_result)
@@ -389,7 +389,7 @@ def analyze_repo_commits(
                 )
             except Exception as e:
                 logger.warning("Issue survival analysis failed: %s", e)
-    
+
     # Calculate summary statistics
     total_introduced = sum(
         r.get("summary", {}).get("total_issues_introduced", 0)
@@ -399,7 +399,7 @@ def analyze_repo_commits(
         r.get("summary", {}).get("total_issues_fixed", 0)
         for r in debt_results
     )
-    
+
     summary = {
         "status": "success",
         "repo": repo_name,
@@ -415,7 +415,7 @@ def analyze_repo_commits(
         "deep_scan_enabled": deep_scan,
         "debug_dir": str(debug_dir) if debug_dir else None,
     }
-    
+
     # Add issue survival metrics to summary (key research metric)
     if issue_survival_result:
         summary["issue_survival"] = {
@@ -424,11 +424,11 @@ def analyze_repo_commits(
             "fixed_issues": issue_survival_result.get("fixed_issues", 0),
             "survival_rate": issue_survival_result.get("survival_rate", 0),
         }
-    
+
     # Save summary
     summary_file = repo_out_dir / "summary.json"
     save_results(summary_file, summary)
-    
+
     # Update repos manifest
     repos_manifest = out_dir / "repos.json"
     existing_repos = []
@@ -440,7 +440,7 @@ def analyze_repo_commits(
     if repo_folder not in existing_repos:
         existing_repos.append(repo_folder)
         repos_manifest.write_text(json.dumps(existing_repos, indent=2))
-    
+
     return summary
 
 
@@ -450,7 +450,7 @@ def main(argv: List[str] = None) -> int:
         description="Run AI commit analysis pipeline",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    
+
     parser.add_argument(
         "--input", "-i",
         required=True,
@@ -515,24 +515,24 @@ def main(argv: List[str] = None) -> int:
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
         help="Logging level",
     )
-    
+
     args = parser.parse_args(argv)
-    
+
     setup_logging(args.log_level)
-    
+
     input_path = Path(args.input).expanduser().resolve()
     if not input_path.exists():
         logger.error("Input file not found: %s", input_path)
         return 1
-    
+
     out_dir = Path(args.out_dir)
     repo_cache = Path(args.repo_cache)
     checkpoint_file = Path(args.checkpoint) if args.checkpoint else None
-    
+
     # Ensure directories exist
     out_dir.mkdir(parents=True, exist_ok=True)
     repo_cache.mkdir(parents=True, exist_ok=True)
-    
+
     summary = analyze_repo_commits(
         input_file=input_path,
         out_dir=out_dir,
@@ -545,7 +545,7 @@ def main(argv: List[str] = None) -> int:
         limit=args.limit,
         deep_scan=args.deep_scan,
     )
-    
+
     # Print summary
     print("\n" + "=" * 60)
     print("ANALYSIS COMPLETE")
@@ -561,7 +561,7 @@ def main(argv: List[str] = None) -> int:
     else:
         print("  Per-commit details: (disabled)")
     print("=" * 60)
-    
+
     return 0 if summary.get("status") == "success" else 1
 
 
