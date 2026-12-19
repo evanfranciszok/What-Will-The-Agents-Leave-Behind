@@ -150,12 +150,13 @@ def analyze_repo_commits(
 
     # Load checkpoint if exists
     checkpoint = {}
-    if checkpoint_file and checkpoint_file.exists():
-        try:
-            checkpoint = json.loads(checkpoint_file.read_text())
-            logger.info("Loaded checkpoint with %d completed commits", len(checkpoint.get("completed", [])))
-        except Exception:
-            checkpoint = {}
+    # Enable when checkpoints are usefull again
+    #  if checkpoint_file and checkpoint_file.exists():
+    #     try:
+    #         checkpoint = json.loads(checkpoint_file.read_text())
+    #         logger.info("Loaded checkpoint with %d completed commits", len(checkpoint.get("completed", [])))
+    #     except Exception:
+    #         checkpoint = {}
 
     completed_shas = set(checkpoint.get("completed", []))
 
@@ -212,7 +213,7 @@ def analyze_repo_commits(
 
         # Analyze commit
         try:
-            # 1. Debt Analysis (always run)
+            # 1. Debt Analysis (always run when changes contain code)
             debt_result = analyze_commit_debt(
                 repo_dir=repo_dir,
                 sha=sha,
@@ -225,44 +226,44 @@ def analyze_repo_commits(
             debt_results.append(debt_result)
             completed_shas.add(sha)
 
-            # 2. Lifecycle Analysis (ALWAYS RUN - core research metric)
-            # Tracks file survival, churn, fixes, refactoring after AI commits.
-            # Previously gated behind deep_scan flag, but this is essential for
-            # the dashboard's "File Stability" and "File Lifecycle Timeline" sections.
-            lifecycle_result = None
-            if head_sha:
-                try:
-                    lifecycle_result = analyze_commit_lifecycle(
-                        repo_dir=repo_dir,
-                        sha=sha,
-                        ai_tool=ai_tool,
-                        default_head=head_sha,
-                        repo_name=repo_name,
-                        debug=save_details,
-                    )
-                except Exception as e:
-                    logger.warning("Lifecycle analysis failed for %s: %s", sha[:8], e)
-
-            # 3. Destiny Analysis (ALWAYS RUN - Code Survival)
-            # Tracks syntactic line survival (git blame)
-            # This is distinct from deep_scan (CodeQL/SonarQube) which is optional
-            destiny_result = None
-            try:
-                destiny_result = analyze_code_destiny(
-                    repo_dir=repo_dir,
-                    sha=sha,
-                    debug=save_details,
-                )
-            except Exception as e:
-                logger.warning("Destiny analysis failed for %s: %s", sha[:8], e)
+#             # 2. Lifecycle Analysis (ALWAYS RUN - core research metric)
+#             # Tracks file survival, churn, fixes, refactoring after AI commits.
+#             # Previously gated behind deep_scan flag, but this is essential for
+#             # the dashboard's "File Stability" and "File Lifecycle Timeline" sections.
+#             lifecycle_result = None
+#             if head_sha:
+#                 try:
+#                     lifecycle_result = analyze_commit_lifecycle(
+#                         repo_dir=repo_dir,
+#                         sha=sha,
+#                         ai_tool=ai_tool,
+#                         default_head=head_sha,
+#                         repo_name=repo_name,
+#                         debug=save_details,
+#                     )
+#                 except Exception as e:
+#                     logger.warning("Lifecycle analysis failed for %s: %s", sha[:8], e)
+#
+#             # 3. Destiny Analysis (ALWAYS RUN - Code Survival)
+#             # Tracks syntactic line survival (git blame)
+#             # This is distinct from deep_scan (CodeQL/SonarQube) which is optional
+#             destiny_result = None
+#             try:
+#                 destiny_result = analyze_code_destiny(
+#                     repo_dir=repo_dir,
+#                     sha=sha,
+#                     debug=save_details,
+#                 )
+#             except Exception as e:
+#                 logger.warning("Destiny analysis failed for %s: %s", sha[:8], e)
 
             # Collect lifecycle and destiny results for output files
-            if lifecycle_result:
-                lifecycle_results.append(lifecycle_result)
-            if destiny_result:
-                # Add repo info for dashboard cross-referencing
-                destiny_result["repo"] = repo_name
-                destiny_results.append(destiny_result)
+            # if lifecycle_result:
+            #     lifecycle_results.append(lifecycle_result)
+            # if destiny_result:
+            #     # Add repo info for dashboard cross-referencing
+            #     destiny_result["repo"] = repo_name
+            #     destiny_results.append(destiny_result)
 
             # Save per-commit detail file if enabled
             if debug_dir:
@@ -282,13 +283,13 @@ def analyze_repo_commits(
                     if debt_result.get("_debug"):
                         commit_debug_data["debt_debug"] = debt_result["_debug"]
 
-                    # Add lifecycle debug info (deep scan)
-                    if lifecycle_result and lifecycle_result.get("_debug"):
-                        commit_debug_data["lifecycle_debug"] = lifecycle_result["_debug"]
-
-                    # Add destiny debug info
-                    if destiny_result and destiny_result.get("file_details"):
-                        commit_debug_data["destiny_debug"] = destiny_result["file_details"]
+#                     # Add lifecycle debug info (deep scan)
+#                     if lifecycle_result and lifecycle_result.get("_debug"):
+#                         commit_debug_data["lifecycle_debug"] = lifecycle_result["_debug"]
+#
+#                     # Add destiny debug info
+#                     if destiny_result and destiny_result.get("file_details"):
+#                         commit_debug_data["destiny_debug"] = destiny_result["file_details"]
 
                     # Add summary analysis
                     commit_debug_data["analysis_summary"] = {
@@ -298,20 +299,20 @@ def analyze_repo_commits(
                         }
                     }
 
-                    if lifecycle_result:
-                        commit_debug_data["analysis_summary"]["lifecycle"] = {
-                            "files_analyzed": lifecycle_result.get("code_files_analyzed", 0),
-                            "files": lifecycle_result.get("files", []),
-                        }
-
-                    if destiny_result:
-                        commit_debug_data["analysis_summary"]["destiny"] = {
-                            "survival_rate": destiny_result.get("survival_rate", 0),
-                            "semantic_survival_rate": destiny_result.get("semantic_survival_rate", 0),
-                            "developer_valuation": destiny_result.get("developer_valuation", ""),
-                            "lines_added": destiny_result.get("total_lines_added", 0),
-                            "lines_still_exist": destiny_result.get("lines_still_exist", 0),
-                        }
+#                     if lifecycle_result:
+#                         commit_debug_data["analysis_summary"]["lifecycle"] = {
+#                             "files_analyzed": lifecycle_result.get("code_files_analyzed", 0),
+#                             "files": lifecycle_result.get("files", []),
+#                         }
+#
+#                     if destiny_result:
+#                         commit_debug_data["analysis_summary"]["destiny"] = {
+#                             "survival_rate": destiny_result.get("survival_rate", 0),
+#                             "semantic_survival_rate": destiny_result.get("semantic_survival_rate", 0),
+#                             "developer_valuation": destiny_result.get("developer_valuation", ""),
+#                             "lines_added": destiny_result.get("total_lines_added", 0),
+#                             "lines_still_exist": destiny_result.get("lines_still_exist", 0),
+#                         }
 
                     commit_debug_file.write_text(json.dumps(commit_debug_data, indent=2))
                 except Exception as e:

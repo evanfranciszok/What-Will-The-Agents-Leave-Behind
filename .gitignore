@@ -33,3 +33,5 @@ results/out/*/
 !results/out/microsoft_data-formulator/
 collection/.env
 results/
+.zed/
+.env

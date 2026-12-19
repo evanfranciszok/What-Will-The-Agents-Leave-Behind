@@ -7,6 +7,7 @@ returning structured results for before/after comparison.
 
 import re
 import shutil
+import logging
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -23,6 +24,8 @@ from src.utils.code_smells import (
     count_fixmes,
 )
 
+logger = logging.getLogger(__name__)
+
 
 # Max file size to analyze (1MB) - prevent stalling on massive generated files
 MAX_FILE_SIZE_BYTES = 1024 * 1024
@@ -38,14 +41,14 @@ def analyze_file_quality(
 ) -> Dict[str, Any]:
     """
     Analyze quality of a complete file.
-    
+
     Args:
         content: Full file content
         language: Programming language (python, javascript, typescript)
         file_ext: File extension for temp file (e.g., '.py', '.js')
         debug: Include detailed issue list
         sonarqube_only: If True, skip other analyzers and only use SonarQube
-        
+
     Returns:
         Dictionary with quality metrics and optionally detailed issues
     """
@@ -57,6 +60,7 @@ def analyze_file_quality(
             "skipped": True,
             "reason": "File too large"
         }
+
 
     # Detect minified/bundled files for JS/TS.
     # Common traits: very long lines, huge size-to-linecount ratio, no whitespace.
@@ -98,27 +102,27 @@ def analyze_file_quality(
     }
     issues: List[Dict[str, Any]] = []
     ext = file_ext or _get_extension(language)
-    
+
     # If SonarQube-only mode, skip other analyzers
     if not sonarqube_only:
         # Simple code smell metrics (fast, no external tools)
         result["todos"] = count_todos(lines)
         result["fixmes"] = count_fixmes(lines)
-        
+
         # Language-specific analysis
         if language == "python":
             result.update(_analyze_python(content, debug, issues, source_path=source_path))
         elif language in {"javascript", "typescript"}:
             ext = file_ext or (".ts" if language == "typescript" else ".js")
             result.update(_analyze_javascript(content, ext, debug, issues, source_path=source_path))
-        
+
         # Calculate total issues
         result["issues_total"] = (
             result.get("linter_errors", 0) +
             result.get("linter_warnings", 0) +
             result.get("security_total", 0)
         )
-    
+
     # SonarQube analysis - ONLY when sonarqube_only mode is enabled
     # This is slow (~30s) so only use when specifically requested
     if sonarqube_only:
@@ -128,9 +132,10 @@ def analyze_file_quality(
             with tempfile.NamedTemporaryFile("w", suffix=ext, delete=False, dir="/tmp") as sonar_temp:
                 sonar_temp.write(content)
                 sonar_temp_path = Path(sonar_temp.name)
-            
+
             try:
                 sonar_metrics = run_sonarqube(sonar_temp_path)
+                logger.info("Running sonar cube on %s", sonar_temp_path)
                 if sonar_metrics:
                     result["sonar"] = sonar_metrics
                     # Add SonarQube metrics to main result
@@ -146,10 +151,10 @@ def analyze_file_quality(
                 sonar_temp_path.unlink(missing_ok=True)
         except Exception:
             pass  # SonarQube is optional - silently continue if it fails
-    
+
     if debug:
         result["issues"] = issues
-    
+
     return result
 
 
@@ -212,16 +217,16 @@ def _analyze_python(
                 })
         else:
             score, errors, warnings = run_pylint(temp_path)
-        
+
         result["pylint_score"] = score
         result["linter_errors"] = errors
         result["linter_warnings"] = warnings
         result["cyclomatic_complexity"] = run_radon_cc(temp_path)
         result["maintainability_index"] = run_radon_mi(temp_path)
-        
+
         # NEW: Cognitive complexity (from CursorStudy research)
         result["cognitive_complexity"] = run_cognitive_complexity(temp_path)
-        
+
         # Security analysis via Semgrep only (Bandit fallback removed —
         # the paper's headline numbers are Semgrep-sourced and Bandit's
         # Python-only coverage inflates low-severity noise).
@@ -248,15 +253,15 @@ def _analyze_python(
                 sec_low = sec_summary.get("info_count", 0)
         else:
             sec_high = sec_med = sec_low = 0
-        
+
         result["security_high"] = sec_high
         result["security_medium"] = sec_med
         result["security_low"] = sec_low
         result["security_total"] = sec_high + sec_med + sec_low
-        
+
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
-    
+
     return result
 
 
@@ -269,11 +274,11 @@ def _analyze_javascript(
 ) -> Dict[str, Any]:
     """Run JavaScript/TypeScript-specific analysis."""
     result: Dict[str, Any] = {}
-    
+
     with tempfile.NamedTemporaryFile("w", suffix=ext, delete=False) as temp:
         temp.write(content)
         temp_path = Path(temp.name)
-    
+
     try:
         # ESLint linting
         if debug:
@@ -290,7 +295,7 @@ def _analyze_javascript(
                 })
         else:
             errors, warnings = run_eslint(temp_path)
-        
+
         result["linter_errors"] = errors
         result["linter_warnings"] = warnings
         result["console_logs"] = len(re.findall(r"\bconsole\.log\b", content))
@@ -299,10 +304,10 @@ def _analyze_javascript(
 
         # Cognitive complexity for JS/TS (Tier-1, lightweight; no external deps)
         result["cognitive_complexity"] = compute_cognitive_complexity(content)
-        
+
         # NEW: Security analysis via Semgrep (preferred) or njsscan (fallback)
         use_semgrep = is_semgrep_available()
-        
+
         if use_semgrep:
             if debug:
                 sec_summary, sec_issues = run_semgrep_security(temp_path, detailed=True)
@@ -338,15 +343,15 @@ def _analyze_javascript(
                 })
         else:
             sec_high, sec_med, sec_low = run_njsscan(temp_path)
-        
+
         result["security_high"] = sec_high
         result["security_medium"] = sec_med
         result["security_low"] = sec_low
         result["security_total"] = sec_high + sec_med + sec_low
-        
+
     finally:
         temp_path.unlink(missing_ok=True)
-    
+
     return result
 
 
@@ -356,14 +361,14 @@ def compute_quality_delta(
 ) -> Dict[str, Any]:
     """
     Compute the delta between before and after quality metrics.
-    
+
     Negative values = improvement (fewer issues)
     Positive values = degradation (more issues)
-    
+
     Args:
         before: Quality metrics before (None if file was added)
         after: Quality metrics after
-        
+
     Returns:
         Delta dictionary with changes
     """
@@ -381,10 +386,10 @@ def compute_quality_delta(
             "security_medium_delta": after.get("security_medium", 0),
             "security_low_delta": after.get("security_low", 0),
             "security_total_delta": after.get("security_total", 0),
-            # NEW: Cognitive complexity  
+            # NEW: Cognitive complexity
             "cognitive_complexity_delta": after.get("cognitive_complexity", 0),
         }
-    
+
     delta = {
         "is_new_file": False,
         "linter_errors_delta": (
@@ -412,16 +417,16 @@ def compute_quality_delta(
             after.get("cognitive_complexity", 0) - before.get("cognitive_complexity", 0)
         ),
     }
-    
+
     # Net change in total issues
     after_total = after.get("issues_total", 0)
     before_total = before.get("issues_total", 0)
     delta["net_change"] = after_total - before_total
-    
+
     # FIXED: Track introduced AND fixed separately (not derived from net)
     # This is a rough estimate - actual counts come from issue matching in debt.py
     # But we provide reasonable defaults here for direct callers
-    # 
+    #
     # Key insight: A commit can BOTH introduce AND fix issues simultaneously!
     # Example: Refactoring that fixes 5 old issues but introduces 3 new ones
     # Old broken logic: net = -2, so issues_introduced = 0, issues_fixed = 2
@@ -433,12 +438,12 @@ def compute_quality_delta(
     # - These are MINIMUM estimates; actual matching may find cross-changes
     delta["issues_introduced"] = max(0, after_total - before_total)
     delta["issues_fixed"] = max(0, before_total - after_total)
-    
+
     # Flag to indicate these are estimates (debt.py will override with actual counts)
     delta["_counts_are_estimates"] = True
-    
+
     # Quality improved/degraded
     delta["quality_improved"] = delta["net_change"] < 0
     delta["quality_degraded"] = delta["net_change"] > 0
-    
+
     return delta

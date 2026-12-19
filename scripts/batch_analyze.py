@@ -52,7 +52,7 @@ def analyze_single_repo(
     repo_name = repo_info.get("full_name", "unknown")
     # input_file = repo_info.get("file", "")
     # temporary fix
-    input_file = "collection/result/top-scan/ritchiecarroll_go2cs_commits.json"
+    input_file = repo_info.get("file", "unknown")
 
     # Setup logging for this process
     setup_logging("INFO")
@@ -73,7 +73,7 @@ def analyze_single_repo(
             checkpoint_file=repo_checkpoint,
             no_shallow=False,
             save_details=save_details,
-            sonarqube_only=False,
+            sonarqube_only=True,
             workers=workers,
             limit=limit_commits,
             include_all_commits=True,  # Analyze all commits, not just those on main branch
@@ -152,12 +152,13 @@ def run_batch_analysis(
     checkpoint_file = out_dir / "batch_checkpoint.json"
     checkpoint = {}
 
-    if checkpoint_file.exists():
-        try:
-            checkpoint = json.loads(checkpoint_file.read_text())
-            logger.info("Loaded checkpoint with %d completed repos", len(checkpoint.get("completed", [])))
-        except Exception:
-            checkpoint = {}
+    # TODO: add back in if checkpoins are usefull
+    # if checkpoint_file.exists():
+    #     try:
+    #         checkpoint = json.loads(checkpoint_file.read_text())
+    #         logger.info("Loaded checkpoint with %d completed repos", len(checkpoint.get("completed", [])))
+    #     except Exception:
+    #         checkpoint = {}
 
     completed_repos = set(checkpoint.get("completed", []))
 
@@ -248,7 +249,7 @@ def run_batch_analysis(
     else:
         # SEQUENTIAL MODE: Process repos one at a time
         for i, repo_info in enumerate(repos_to_process, 1):
-            repo_name = repo_info.get("repo", "unknown")
+            repo_name = repo_info.get("full_name", "unknown")
             stars = repo_info.get("stars", 0)
             ai_commits = repo_info.get("ai_commits", 0)
 

@@ -1,0 +1,45 @@
+services:
+  linguist:
+    build: ./.docker/linguist
+    working_dir: /repo
+    command: sh -c "ruby /repo/gittruckfactor/scripts/linguist.rb /scan > /scan/linguistfiles.log"
+    environment:
+      REPO_DIR: ${REPO_DIR:-.}
+    volumes:
+      - .:/repo
+      - ${REPO_DIR:-.}:/scan
+  commit_info:
+    image: bitnami/git
+    working_dir: /repo/gittruckfactor/scripts
+    command: 
+      - sh
+      - -c 
+      - | 
+        git config --global --add safe.directory /scan
+        sh ./commit_log_script.sh /scan
+    environment:
+      REPO_DIR: ${REPO_DIR:-.}
+    volumes:
+      - .:/repo
+      - ${REPO_DIR:-.}:/scan
+  jar:
+    image: maven:3.3-jdk-8
+    command: sh -c "cd /repo && mvn package"
+    volumes:
+      - ./gittruckfactor:/repo
+      - ./maven-repo:/root/.m2
+  execute:
+    image: maven:3.3-jdk-8
+    working_dir: /repo/gittruckfactor
+    command:
+      - sh
+      - -c 
+      - |
+        repository_name="$${REPO_NAME:-$$(basename "$$REPO_DIR")}"
+        java -jar target/gittruckfactor-1.0.jar /scan "$$repository_name"
+    environment:
+      REPO_DIR: ${REPO_DIR:-.}
+      REPO_NAME: ${REPO_NAME:-}
+    volumes:
+      - .:/repo
+      - ${REPO_DIR:-.}:/scan

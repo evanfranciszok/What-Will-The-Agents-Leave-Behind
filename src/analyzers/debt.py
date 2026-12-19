@@ -87,7 +87,8 @@ def classify_skip_reason(file_path: str) -> Optional[str]:
         return "non_code"
 
     language = detect_language(file_path)
-    SUPPORTED_LANGUAGES = {"python", "javascript", "typescript"}
+    # SUPPORTED_LANGUAGES = {"python", "javascript", "typescript"}
+    SUPPORTED_LANGUAGES = {"csharp", "java"}
     if language not in SUPPORTED_LANGUAGES:
         return "unsupported_language"
 
@@ -112,44 +113,44 @@ def classify_skip_reason(file_path: str) -> Optional[str]:
 def should_analyze_file(file_path: str) -> bool:
     """
     Check if file should be included in debt analysis.
-    
+
     IMPORTANT: Only analyze PRODUCTION CODE.
     Skip tests, docs, configs, data files, etc.
-    
+
     ACTUALLY SUPPORTED languages (have real analyzers):
     - Python (.py) - pylint, bandit, radon, semgrep
     - JavaScript (.js, .jsx) - eslint, njsscan, semgrep
     - TypeScript (.ts, .tsx) - eslint, semgrep
-    
+
     NOTE: Other languages (Go, Java, Rust, etc.) are detected but NOT analyzed
     because we don't have quality analyzers for them. Including them would
     produce false "clean" signals that bias research results.
     """
     if is_noise_path(file_path):
         return False
-    
+
     # Classify the file path
     category = classify_path(file_path)
-    
+
     # STRICT: Only analyze production code
     # Skip: tests, docs, data, config, examples, other
     if category != "code":
         return False
-    
+
     # HONEST LANGUAGE SUPPORT: Only analyze languages we have real analyzers for
     language = detect_language(file_path)
     # These are the ONLY languages with actual quality analyzers in quality.py
     SUPPORTED_LANGUAGES = {"python", "javascript", "typescript"}
     if language not in SUPPORTED_LANGUAGES:
         return False
-    
+
     # Additional exclusions for research accuracy
     path_lower = file_path.lower()
-    
+
     # Skip example/demo/sample code (all languages)
     if any(x in path_lower for x in ['/example', '/demo', '/sample', '/tutorial', '/playground']):
         return False
-    
+
     # Skip generated code (all languages)
     generated_patterns = [
         '/generated/', '/gen/', '/_generated/', '.generated.',
@@ -160,17 +161,17 @@ def should_analyze_file(file_path: str) -> bool:
     ]
     if any(x in path_lower for x in generated_patterns):
         return False
-    
+
     # Skip vendored/copied code (not authored by AI)
     if any(x in path_lower for x in ['/vendor/', '/third_party/', '/external/', '/deps/']):
         return False
-    
+
     return True
 
 
 def _match_issues(
-    before_issues: List[Dict[str, Any]], 
-    after_issues: List[Dict[str, Any]], 
+    before_issues: List[Dict[str, Any]],
+    after_issues: List[Dict[str, Any]],
     changed_lines: set
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
@@ -178,7 +179,7 @@ def _match_issues(
     1. Line shifts (insertions/deletions elsewhere in file)
     2. Duplicate issues (same rule/message multiple times)
     3. Strict attribution (only count introduced if on changed lines)
-    
+
     Returns: (issues_added, issues_resolved)
     """
     # Group by identity (excluding line number)
@@ -188,28 +189,28 @@ def _match_issues(
             issue.get("rule", issue.get("symbol", "")),
             issue.get("message", ""),
         )
-        
+
     before_map = defaultdict(list)
     after_map = defaultdict(list)
-    
+
     for i in before_issues:
         before_map[get_id(i)].append(i)
     for i in after_issues:
         after_map[get_id(i)].append(i)
-        
+
     added = []
     resolved = []
-    
+
     all_keys = set(before_map.keys()) | set(after_map.keys())
-    
+
     for k in all_keys:
         bef = sorted(before_map[k], key=lambda x: int(x.get("line", 0)))
         aft = sorted(after_map[k], key=lambda x: int(x.get("line", 0)))
-        
+
         # Track indices matched
         matched_bef = set()
         matched_aft = set()
-        
+
         # 1. Exact Match (Same Line)
         for i, b in enumerate(bef):
             if i in matched_bef: continue
@@ -219,21 +220,21 @@ def _match_issues(
                     matched_bef.add(i)
                     matched_aft.add(j)
                     break
-        
+
         # 2. Fuzzy Match (Nearest Neighbor for shifts)
         # Handles cases where code shifted down/up but issue persists
         # FIXED: Added MAX_LINE_DISTANCE cap to prevent false matches across large files
         MAX_LINE_DISTANCE = 40  # Issues > 40 lines apart are treated as different
         # Rationale: 40 lines ≈ one function. If an issue "moved" further than that,
         # it's almost certainly a different occurrence, not a line-shift of the same issue.
-        
+
         for i, b in enumerate(bef):
             if i in matched_bef: continue
-            
+
             best_j = -1
             best_dist = float('inf')
             b_line = int(b.get("line", 0))
-            
+
             for j, a in enumerate(aft):
                 if j in matched_aft: continue
                 dist = abs(int(a.get("line", 0)) - b_line)
@@ -242,17 +243,17 @@ def _match_issues(
                 if dist < best_dist and dist <= MAX_LINE_DISTANCE:
                     best_dist = dist
                     best_j = j
-            
+
             if best_j != -1:
                 matched_bef.add(i)
                 matched_aft.add(best_j)
-                
+
         # Collect unmatched (Added / Resolved)
         for j, a in enumerate(aft):
             if j not in matched_aft:
                 # FILTER: Only count as "Introduced" if on a changed line
                 line = int(a.get("line", 0))
-                
+
                 # 1. Line Check — strict attribution to changed lines only.
                 # FIXED: When changed_lines is empty (diff parse failure, pure deletion),
                 # do NOT fall through to "accept all". Only accept if:
@@ -268,14 +269,14 @@ def _match_issues(
                     # Conservative: skip this issue (don't attribute to commit).
                     # line==0 means linter couldn't pin it to a line, keep those.
                     is_relevant = (line == 0)
-                
+
                 if is_relevant:
                     added.append(a)
-                    
+
         for i, b in enumerate(bef):
             if i not in matched_bef:
                 resolved.append(b)
-                
+
     return added, resolved
 
 
@@ -284,28 +285,28 @@ def _analyze_single_file(
 ) -> Optional[Dict[str, Any]]:
     """
     Analyze a single file for quality metrics.
-    
+
     This function is designed to run in parallel via ThreadPoolExecutor.
-    
+
     Args:
         args: Tuple of (file_path, status, repo_dir, sha, parent_sha, debug, sonarqube_only)
-        
+
     Returns:
         Dictionary with file analysis result, or None if file should be skipped
     """
     file_path, status, repo_dir, sha, parent_sha, debug, sonarqube_only = args
-    
+
     # Skip deleted files
     if status == "D":
         return None
-    
+
     language = detect_language(file_path)
     file_ext = get_language_extension(language)
-    
+
     # Get file content before and after
     before_content = None
     after_content = None
-    
+
     if status == "A":
         # File was added - no "before" content
         before_content = None
@@ -315,11 +316,11 @@ def _analyze_single_file(
         if parent_sha:
             before_content = get_file_at_commit(repo_dir, parent_sha, file_path)
         after_content = get_file_at_commit(repo_dir, sha, file_path)
-    
+
     if after_content is None:
         logger.debug("Could not get file content for %s at %s", file_path, sha[:8])
         return None
-    
+
     # Analyze quality before and after
     before_quality = None
     if before_content is not None:
@@ -331,7 +332,7 @@ def _analyze_single_file(
             sonarqube_only=sonarqube_only,
             source_path=file_path,
         )
-    
+
     after_quality = analyze_file_quality(
         after_content,
         language,
@@ -340,14 +341,14 @@ def _analyze_single_file(
         sonarqube_only=sonarqube_only,
         source_path=file_path,
     )
-    
+
     # Compute delta
     delta = compute_quality_delta(before_quality, after_quality)
     # Preserve the raw delta (not line-attributed) for debugging/research transparency.
     # The fields we overwrite below (issues_introduced/fixed/net_change) are the
     # STRICT, line-attributed values based on matched issue lists.
     raw_delta = delta.copy()
-    
+
     before_filter_context = get_issue_filter_context(
         file_path=file_path,
         file_content=before_content,
@@ -368,14 +369,14 @@ def _analyze_single_file(
         "after": _simplify_metrics(after_quality),
         "delta": delta,
     }
-    
+
     # Collect issue details - show what CHANGED (added/resolved)
     before_issues = before_quality.get("issues", []) if before_quality else []
     after_issues = after_quality.get("issues", [])
-    
+
     # Calculate changed lines for strict attribution
     changed_lines = get_changed_lines(repo_dir, sha, file_path)
-    
+
     # SMART MATCHING: Handle line shifts and duplicates
     issues_added, issues_resolved = _match_issues(before_issues, after_issues, changed_lines)
 
@@ -393,7 +394,7 @@ def _analyze_single_file(
     file_result["issues_resolved"] = issues_resolved
     file_result["issues_added_count"] = len(issues_added)
     file_result["issues_resolved_count"] = len(issues_resolved)
-    
+
     # Update delta with actual issue counts (not just net total)
     delta["issues_introduced"] = len(issues_added)
     delta["issues_fixed"] = len(issues_resolved)
@@ -404,7 +405,7 @@ def _analyze_single_file(
     delta["_counts_are_estimates"] = False
     # Keep the pre-attribution delta for auditability.
     delta["_raw"] = raw_delta
-    
+
     return file_result
 
 
@@ -419,15 +420,15 @@ def analyze_commit_debt(
 ) -> Dict:
     """
     Analyze a single commit for code debt metrics using before/after comparison.
-    
+
     For each file changed in the commit:
     1. Get file content at parent commit (before)
     2. Get file content at this commit (after)
     3. Run quality analysis on both
     4. Compute delta (what changed)
-    
+
     Uses parallel processing for analyzing multiple files simultaneously.
-    
+
     Args:
         repo_dir: Path to the repository
         sha: Commit SHA to analyze
@@ -435,12 +436,12 @@ def analyze_commit_debt(
         repo_name: Repository name
         debug: If True, include detailed debug info
         sonarqube_only: If True, use only SonarQube analysis (skip other linters)
-        
+
     Returns:
         Dictionary with per-file quality metrics and deltas
     """
     parent_sha = get_commit_parent(repo_dir, sha)
-    
+
     try:
         changed_files = list_changed_files_with_status(repo_dir, sha)
     except RuntimeError as exc:
@@ -477,7 +478,7 @@ def analyze_commit_debt(
             attr = _REASON_ATTR.get(reason)
             if attr:
                 setattr(counters, attr, getattr(counters, attr) + 1)
-    
+
     file_results = []
     debug_data = {}
     total_issues_introduced = 0
@@ -486,16 +487,16 @@ def analyze_commit_debt(
     # FIXED: Use thread-safe Counter instead of regular dict for parallel access
     issues_by_type: Counter = Counter()
     issues_by_severity: Counter = Counter()
-    
+
     # Thread lock for safe updates to shared state
     results_lock = threading.Lock()
-    
+
     # Use parallel processing for file analysis
     if len(files_to_analyze) > 1 and workers > 1:
         # Parallel processing for multiple files
         with ThreadPoolExecutor(max_workers=workers) as executor:
             futures = {executor.submit(_analyze_single_file, args): args[0] for args in files_to_analyze}
-            
+
             for future in as_completed(futures):
                 file_path = futures[future]
                 try:
@@ -507,14 +508,14 @@ def analyze_commit_debt(
                             delta = result.get("delta", {})
                             total_issues_introduced += delta.get("issues_introduced", 0)
                             total_issues_fixed += delta.get("issues_fixed", 0)
-                            
+
                             # Track issues by type and severity (Counter is thread-safe for updates)
                             for issue in result.get("issues_added", []):
                                 itype = issue.get("type", "unknown")
                                 isev = issue.get("severity", "unknown")
                                 issues_by_type[itype] += 1
                                 issues_by_severity[isev] += 1
-                            
+
                             # Debug data
                             if debug and (result.get("issues_added") or result.get("issues_resolved")):
                                 debug_data[file_path] = {
@@ -534,14 +535,14 @@ def analyze_commit_debt(
                 delta = result.get("delta", {})
                 total_issues_introduced += delta.get("issues_introduced", 0)
                 total_issues_fixed += delta.get("issues_fixed", 0)
-                
+
                 # Track issues by type and severity
                 for issue in result.get("issues_added", []):
                     itype = issue.get("type", "unknown")
                     isev = issue.get("severity", "unknown")
                     issues_by_type[itype] += 1
                     issues_by_severity[isev] += 1
-                
+
                 if debug and (result.get("issues_added") or result.get("issues_resolved")):
                     debug_data[result["file_path"]] = {
                         "issues_added": result.get("issues_added", []),
@@ -570,11 +571,11 @@ def analyze_commit_debt(
         },
         "files": file_results,
     }
-    
+
     # Add debug info if present
     if debug and debug_data:
         result["_debug"] = debug_data
-    
+
     return result
 
 
