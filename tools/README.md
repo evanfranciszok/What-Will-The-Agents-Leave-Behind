@@ -27,7 +27,8 @@ OUT="/home/evanf/testRepo/out"
 echo analyzing: $PROJ
 # scc
 docker run --rm \
-    -v "$PROJ:/pwd:ro" tool-scc scc /pwd
+    -v "$PROJ:/pwd:ro" \
+    tool-scc scc /pwd
     
 # technical lag calc
 docker run --rm \
@@ -58,8 +59,8 @@ docker run --rm \
   -o /out/test-smells.csv
 
 # xnose (C#)
-# first find the snlx file
 docker run --rm \
     -v "$PROJ:/repo" \
-    tool-xnose /repo/????
+    -v "$OUT:/out" \
+    tool-xnose
 ```
