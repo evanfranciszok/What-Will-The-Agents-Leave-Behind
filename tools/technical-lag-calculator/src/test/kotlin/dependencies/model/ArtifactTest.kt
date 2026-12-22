@@ -37,6 +37,17 @@ class ArtifactTest {
     }
 
     @Test
+    fun getTechLagReturnsNullWhenNoApplicableVersionExists() {
+        val artifact = Artifact(
+            artifactId = "artifactId",
+            groupId = "groupId",
+            versions = listOf(ArtifactVersion.create(versionNumber = "2.0.0", releaseDate = 0L))
+        )
+
+        assertEquals(null, artifact.getTechLagForVersion(rawVersion = "1.1.0", versionType = VersionType.Patch))
+    }
+
+    @Test
     fun getTechLagForBetaVersion() {
 
         val usedVersionDate = LocalDateTime(2024, 1, 1, 0, 0).toInstant(TimeZone.of("UTC+3")).toEpochMilliseconds()

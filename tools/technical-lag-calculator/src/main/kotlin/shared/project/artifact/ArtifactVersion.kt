@@ -73,7 +73,7 @@ class ArtifactVersion private constructor(
                 VersionType.Patch -> {
                     filteredVersions.filter { it.major == current.major && it.minor == current.minor }
                 }
-            }.max()
+            }.maxOrNull() ?: return null
 
             return versions.find { it.versionNumber == highestVersion.toString() }
         }
