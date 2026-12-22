@@ -28,7 +28,8 @@ echo analyzing: $PROJ
 # scc
 docker run --rm \
     -v "$PROJ:/pwd:ro" \
-    tool-scc scc /pwd
+    tool-scc scc /pwd \
+    > $OUT/scc_out.scc
     
 # technical lag calc
 docker run --rm \
