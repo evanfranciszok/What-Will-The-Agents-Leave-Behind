@@ -35,3 +35,4 @@ collection/.env
 results/
 .zed/
 .env
+tools/Truck-Factor/gittruckfactor/target/
