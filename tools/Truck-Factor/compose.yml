@@ -10,6 +10,7 @@ services:
         source: "${PROJ:?Set PROJ to the Git repository path}"
         target: /scan
   commit_info:
+    cpus: 4
     image: bitnami/git
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     entrypoint: ["/bin/sh", "-c"]
@@ -33,6 +34,7 @@ services:
       - ./gittruckfactor:/repo
       - ./maven-repo:/root/.m2
   execute:
+    cpus: 4
     image: maven:3.3-jdk-8
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     entrypoint: []

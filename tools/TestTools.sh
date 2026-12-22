@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-REPO_COUNT=1
+REPO_COUNT=10
 TOOLS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SCAN_DIR="$TOOLS_DIR/../results/top-scan"
 TOTAL_WEIGHTED_MS=0
@@ -35,7 +35,8 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
     git clone --quiet "https://github.com/$REPO.git" "$PROJ"
     echo "Analyzing: $PROJ"
 
-    SCC_OUTPUT="$(docker run --rm \
+    echo running scc
+    SCC_OUTPUT="$(docker run --rm --cpus=4 \
         -v "$PROJ:/pwd:ro" \
         tool-scc scc --format json /pwd)"
     printf '%s\n' "$SCC_OUTPUT" > "$OUT/scc_out.scc"
@@ -53,25 +54,29 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
     printf 'scc: Java %s code lines, C# %s code lines; using %s detector\n' \
         "$JAVA_CODE" "$CSHARP_CODE" "$LANGUAGE"
 
-    docker run --rm \
+    echo running lag calc graphing
+    docker run --rm --cpus=4 \
         -v "$PROJ:/data" \
         -v "$OUT:/out" \
         tool-lag:latest \
         create-dependency-graph \
         --projects-dir=/data \
         --output-path=/out
-    docker run --rm \
+        echo running lag calc
+    docker run --rm --cpus=4 \
         -v "$OUT:/out" \
         tool-lag:latest \
         calculate-technical-lag \
         --dependency-graph-dirs=/out \
         --output-path=/out
 
+    echo running Truckfactor
     PROJ="$PROJ" OUT="$OUT" docker compose -f "$TOOLS_DIR/Truck-Factor/compose.yml" run --rm commit_info
     PROJ="$PROJ" OUT="$OUT" docker compose -f "$TOOLS_DIR/Truck-Factor/compose.yml" run --rm execute
 
     if [[ "$LANGUAGE" == "java" ]]; then
-        docker run --rm \
+        echo running tsdetector
+        docker run --rm --cpus=4 \
             -v "$PROJ:/project" \
             -v "$OUT:/out" \
             test-smell-detector \
@@ -79,7 +84,8 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
             -p /project \
             -o /out/test-smells.csv
     else
-        docker run --rm \
+        echo running xnose
+        docker run --rm --cpus=4 \
             -v "$PROJ:/repo" \
             -v "$OUT:/out" \
             tool-xnose
