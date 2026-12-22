@@ -28,15 +28,19 @@
       "--max-pages",
       "5",
       "-o",
-      "results/test/topscan"
+      "results/test/topscan",
     ]
   },
   {
     "label": "Debug batch analysis",
     "request": "launch",
     "adapter": "Debugpy",
+    "build": "Run debug setup",
 
     "envFile": "$ZED_WORKTREE_ROOT/.env",
+    "env": {
+        "PYDEVD_DISABLE_FILE_VALIDATION": "1"
+      },
     "program": "$ZED_WORKTREE_ROOT/main.py",
     "python": "$ZED_WORKTREE_ROOT/venv/bin/python",
 
@@ -49,16 +53,16 @@
       "--repo-cache",
       "results/test/batch/cache",
       "--workers",
-      "2",
+      "1",
       "--limit-repos",
-      "4",
+      "3",
       "--limit-commits",
       "20",
       "--log-level",
       "DEBUG",
       "--cleanup",
       "--parallel",
-      "2",
+      "1",
       "--deep-scan"
     ]
   }
