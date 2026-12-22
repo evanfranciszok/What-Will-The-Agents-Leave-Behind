@@ -1,0 +1,5 @@
+testsmell/smell/MagicNumberTestTest.class
+testsmell/core/ProjectMonitoringInputGeneratorTest.class
+testsmell/smell/IgnoredTestTest.class
+testsmell/TestFileProjectRootTest.class
+testsmell/TestFileTest.class
