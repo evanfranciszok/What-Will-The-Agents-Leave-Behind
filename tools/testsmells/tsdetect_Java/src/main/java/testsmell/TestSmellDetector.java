@@ -82,8 +82,10 @@ public class TestSmellDetector {
         if (!StringUtils.isEmpty(testFile.getTestFilePath())) {
             testFileInputStream = new FileInputStream(testFile.getTestFilePath());
             testFileCompilationUnit = Util.parseJava(testFileInputStream);
-            TypeDeclaration typeDeclaration = testFileCompilationUnit.getTypes().get(0);
-            testFile.setNumberOfTestMethods(typeDeclaration.getMethods().size());
+            if (!testFileCompilationUnit.getTypes().isEmpty()) {
+                TypeDeclaration typeDeclaration = testFileCompilationUnit.getTypes().get(0);
+                testFile.setNumberOfTestMethods(typeDeclaration.getMethods().size());
+            }
         }
 
         if (!StringUtils.isEmpty(testFile.getProductionFilePath())) {
