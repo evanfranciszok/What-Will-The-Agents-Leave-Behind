@@ -1,27 +1,31 @@
 services:
   linguist:
     build: ./.docker/linguist
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: /repo
-    command: sh -c "ruby /repo/gittruckfactor/scripts/linguist.rb /scan > /scan/linguistfiles.log"
-    environment:
-      REPO_DIR: ${REPO_DIR:-.}
+    command: sh -c "rm -f /scan/linguistfiles.log && ruby /repo/gittruckfactor/scripts/linguist.rb /scan > /scan/linguistfiles.log"
     volumes:
       - .:/repo
-      - ${REPO_DIR:-.}:/scan
+      - type: bind
+        source: "${PROJ:?Set PROJ to the Git repository path}"
+        target: /scan
   commit_info:
     image: bitnami/git
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    entrypoint: ["/bin/sh", "-c"]
     working_dir: /repo/gittruckfactor/scripts
-    command: 
-      - sh
-      - -c 
-      - | 
-        git config --global --add safe.directory /scan
+    command:
+      - |
+        if ! git -c safe.directory=/scan -C /scan rev-parse --git-dir >/dev/null 2>&1; then
+          echo "ERROR: /scan is not a Git repository. Export PROJ to the repository path before running Compose." >&2
+          exit 1
+        fi
         sh ./commit_log_script.sh /scan
-    environment:
-      REPO_DIR: ${REPO_DIR:-.}
     volumes:
       - .:/repo
-      - ${REPO_DIR:-.}:/scan
+      - type: bind
+        source: "${PROJ:?Set PROJ to the Git repository path}"
+        target: /scan
   jar:
     image: maven:3.3-jdk-8
     command: sh -c "cd /repo && mvn package"
@@ -30,16 +34,32 @@ services:
       - ./maven-repo:/root/.m2
   execute:
     image: maven:3.3-jdk-8
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    entrypoint: []
     working_dir: /repo/gittruckfactor
     command:
       - sh
-      - -c 
+      - -c
       - |
-        repository_name="$${REPO_NAME:-$$(basename "$$REPO_DIR")}"
-        java -jar target/gittruckfactor-1.0.jar /scan "$$repository_name"
+        if ! git -c safe.directory=/scan -C /scan rev-parse --git-dir >/dev/null 2>&1; then
+          echo "ERROR: /scan is not a Git repository. Export PROJ to the repository path before running Compose." >&2
+          exit 1
+        fi
+        repository_name="$$(basename "$$PROJ")"
+        rm -f /out/truck-factor-output.txt
+        java -jar target/gittruckfactor-1.0.jar /scan "$$repository_name" > /out/truck-factor-output.txt 2>&1
+        result=$$?
+        cat /out/truck-factor-output.txt
+        exit "$$result"
     environment:
-      REPO_DIR: ${REPO_DIR:-.}
-      REPO_NAME: ${REPO_NAME:-}
+      PROJ: ${PROJ:?Set PROJ to the Git repository path}
     volumes:
       - .:/repo
-      - ${REPO_DIR:-.}:/scan
+      - type: bind
+        source: "${PROJ:?Set PROJ to the Git repository path}"
+        target: /scan
+      - type: bind
+        source: "${OUT:?Set OUT to the output directory}"
+        target: /out
+        bind:
+          create_host_path: true

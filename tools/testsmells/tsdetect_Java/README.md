@@ -52,6 +52,7 @@ directory:
 docker run --rm \
   -v "/path/to/project:/project" \
   test-smell-detector \
+  -g numerical
   -p /project -o /project/test-smells.csv
 ```
 

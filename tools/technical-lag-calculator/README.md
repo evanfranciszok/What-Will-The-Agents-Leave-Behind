@@ -35,7 +35,7 @@ docker run --rm \
   -v /home/evanf/testRepo/lag-output:/data/lag-output \
   tachnical-lag:latest \
   calculate-technical-lag \
-  --dependency-graph=/data/lag-output \
+  --dependency-graph-dirs=/data/lag-output \
   --output-path=/data/lag-output
 ```
 

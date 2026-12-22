@@ -19,11 +19,12 @@ To run the tool to perform these steps:
 	- command: ```cd Truck-Factor/gittruckfactor; mvn package```
   - docker (from the project root): ```docker compose run --rm jar```
 
-3. Set `REPO_DIR` in the project-root `.env` file to the repository directory to scan. The directory must contain a `.git` directory. For example:
+3. Set `PROJ` to the repository directory to scan. The directory must contain a `.git` directory. For Docker Compose, export `PROJ` and `OUT` before running services. For example:
    ```dotenv
-   REPO_DIR=/path/to/repository
+   PROJ=/path/to/repository
+   OUT=/path/to/output
    ```
-   `REPO_NAME` is optional; when omitted, the directory name is used. Set it to the repository's full name (for example, `owner/repository`) to apply matching `repo_info` entries.
+   The Docker Compose runner uses the repository directory's name as the repository name.
 
 4. Execute the scripts to extract information from the git repository to be analyzed:
     1. Extract commit and file information. 
@@ -40,6 +41,56 @@ To run the tool to perform these steps:
     - command: ```java –jar gittruckfactor-1.0.jar <git_repository_path> <git_repository_fullname>```
     - example: ```java –jar gittruckfactor-1.0.jar git/Truck-Factor aserg-ufmg/Truck-Factor```
     - docker (after extracting commit information): ```docker compose run --rm execute```
+
+## Docker from another directory
+
+The Compose file requires `PROJ` as the repository to scan and `OUT` as the host directory for the result; it no longer reads `REPO_DIR` or `REPO_NAME`. The repository must contain a `.git` directory. Set `TRUCK_FACTOR_DIR` to the location of this tool, then run:
+
+```sh
+PROJ="/path/to/repository"
+OUT="/path/to/output"
+TRUCK_FACTOR_DIR="/path/to/Truck-Factor"
+LOCAL_UID="$(id -u)"
+LOCAL_GID="$(id -g)"
+export PROJ OUT LOCAL_UID LOCAL_GID
+mkdir -p "$OUT"
+
+# Build the executable JAR (once, and again after changing Java code or resources).
+PROJ="$PROJ" OUT="$OUT" docker compose -f "$TRUCK_FACTOR_DIR/compose.yml" run --rm jar
+
+# Extract repository history; Linguist filtering is optional.
+PROJ="$PROJ" OUT="$OUT" docker compose -f "$TRUCK_FACTOR_DIR/compose.yml" run --rm commit_info
+PROJ="$PROJ" OUT="$OUT" docker compose -f "$TRUCK_FACTOR_DIR/compose.yml" run --rm linguist
+
+# Print the result and save the complete output (including logs) to OUT.
+PROJ="$PROJ" OUT="$OUT" docker compose -f "$TRUCK_FACTOR_DIR/compose.yml" run --rm execute
+```
+
+For example, with the variables in the shell already set, use the absolute path to the Compose file:
+
+```sh
+PROJ="$PROJ" OUT="$OUT" docker compose -f "/path/to/Truck-Factor/compose.yml" run --rm jar
+PROJ="$PROJ" OUT="$OUT" docker compose -f "/path/to/Truck-Factor/compose.yml" run --rm commit_info
+PROJ="$PROJ" OUT="$OUT" docker compose -f "/path/to/Truck-Factor/compose.yml" run --rm execute
+```
+
+`commit_info` writes its extraction files (`commitinfo.log`, `commitfileinfo.log`, and `filelist.log`) into `PROJ`. `execute` writes its output to `"$OUT/truck-factor-output.txt"` and also prints it to the terminal.
+
+To build and run the JAR directly from another working directory, Maven and Java must be installed. After extracting repository history as above, use:
+
+```sh
+(cd "$TRUCK_FACTOR_DIR/gittruckfactor" && mvn package)
+(
+  cd "$TRUCK_FACTOR_DIR/gittruckfactor" || exit
+  java -jar target/gittruckfactor-1.0.jar "$PROJ" "$(basename "$PROJ")" \
+    > "$OUT/truck-factor-output.txt" 2>&1
+  result=$?
+  cat "$OUT/truck-factor-output.txt"
+  exit "$result"
+)
+```
+
+The resulting JAR is `gittruckfactor/target/gittruckfactor-1.0.jar`.
 
 ## Optional Settings
 
