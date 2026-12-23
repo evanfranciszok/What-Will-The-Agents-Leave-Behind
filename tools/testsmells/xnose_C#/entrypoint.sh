@@ -12,34 +12,40 @@ trap 'rm -rf "$work_dir"' EXIT
 if [ -f "$input_path" ]; then
     solution_path=$input_path
 elif [ -d "$input_path" ]; then
-    find_candidates() {
-        search_root=$1
-        depth=$2
-        if [ "$depth" = "root" ]; then
-            find "$search_root" -maxdepth 1 -type f \
-                \( -iname '*.slnx' -o -iname '*.sln' \) -print | LC_ALL=C sort
-        else
-            find "$search_root" \
-                \( -type d \( -name .git -o -name bin -o -name obj -o -name .vs \) -prune \) -o \
-                \( -type f \( -iname '*.slnx' -o -iname '*.sln' \) -print \) |
-                LC_ALL=C sort
-        fi
-    }
-
     candidates="$work_dir/candidates"
-    find_candidates "$input_path" root > "$candidates"
-    if [ ! -s "$candidates" ]; then
-        find_candidates "$input_path" recursive > "$candidates"
-    fi
+    find "$input_path" \
+        \( -type d \( -name .git -o -name bin -o -name obj -o -name .vs \) -prune \) -o \
+        \( -type f \( -iname '*.slnx' -o -iname '*.sln' \) -print \) |
+        LC_ALL=C sort > "$candidates"
 
     if [ -s "$candidates" ]; then
         candidate_count=$(wc -l < "$candidates")
-        if [ "$candidate_count" -ne 1 ]; then
-            echo "Found multiple solution files; specify one explicitly:" >&2
-            cat "$candidates" >&2
-            exit 2
+
+        case "$input_path" in
+            /) search_prefix= ;;
+            */) search_prefix=${input_path%/} ;;
+            *) search_prefix=$input_path ;;
+        esac
+
+        shallowest_depth=
+        while IFS= read -r candidate; do
+            relative_path=${candidate#"$search_prefix"/}
+            relative_dir=$(dirname "$relative_path")
+            if [ "$relative_dir" = "." ]; then
+                candidate_depth=0
+            else
+                candidate_depth=$(printf '%s\n' "$relative_dir" | awk -F/ '{print NF}')
+            fi
+
+            if [ -z "$shallowest_depth" ] || [ "$candidate_depth" -lt "$shallowest_depth" ]; then
+                shallowest_depth=$candidate_depth
+                solution_path=$candidate
+            fi
+        done < "$candidates"
+
+        if [ "$candidate_count" -gt 1 ]; then
+            echo "Found $candidate_count solution files; selecting the shallowest (first lexicographically on ties): $solution_path" >&2
         fi
-        IFS= read -r solution_path < "$candidates"
     else
         find "$input_path" \
             \( -type d \( -name .git -o -name bin -o -name obj -o -name .vs \) -prune \) -o \

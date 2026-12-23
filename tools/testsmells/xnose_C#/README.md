@@ -15,10 +15,13 @@ mkdir -p "$OUT"
 docker run --rm -v "$PROJ:/repo" -v "$OUT:/out" tool-xnose
 ```
 
-Without an explicit input, the container selects a solution file (`.slnx` or
-`.sln`) in the repository root, or searches subdirectories if none is at the
-root. If no solution is found, it falls back to a single `.csproj`. Ambiguous
-repositories fail with the candidate paths; pass a specific file to choose one:
+Without an explicit input, the container searches for solution files (`.slnx`
+or `.sln`) and selects the one closest to the repository root. If multiple
+solutions are at the same depth, it selects the first path in lexicographic
+order. The selected path is printed when multiple solutions are found. If no
+solution is found, it falls back to a single `.csproj`.
+
+Pass a specific file to override automatic selection:
 
 ```bash
 docker run --rm -v "$PROJ:/repo" -v "$OUT:/out" tool-xnose /repo/path/to/project.slnx

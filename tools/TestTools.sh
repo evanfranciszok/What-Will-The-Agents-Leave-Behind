@@ -6,6 +6,33 @@ TOOLS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SCAN_DIR="$TOOLS_DIR/../results/top-scan"
 TOTAL_WEIGHTED_MS=0
 
+run_timed() {
+    local tool="$1"
+    shift
+    local start_ms end_ms duration_ms status weighted_ms elapsed_ms exit_code
+
+    start_ms="$(date +%s%3N)"
+    if "$@"; then
+        status="ok"
+    else
+        exit_code=$?
+        status="failed"
+    fi
+    end_ms="$(date +%s%3N)"
+    duration_ms=$((end_ms - start_ms))
+    elapsed_ms=$((end_ms - REPO_START_MS))
+    weighted_ms=$((duration_ms * AI_COMMITS * 2))
+    TOTAL_WEIGHTED_MS=$((COMPLETED_WEIGHTED_MS + elapsed_ms * AI_COMMITS * 2))
+
+    printf '%s,tool,%s,%d,%d,%d,%d,%s\n' \
+        "$REPO" "$tool" "$duration_ms" "$AI_COMMITS" "$weighted_ms" "$TOTAL_WEIGHTED_MS" "$status" \
+        >> "$DURATION_CSV"
+    printf '%s,total,,0,0,0,%d,%s\n' "$REPO" "$TOTAL_WEIGHTED_MS" "$status" >> "$DURATION_CSV"
+    if [[ "$status" == "failed" ]]; then
+        return "$exit_code"
+    fi
+}
+
 mapfile -t JSON_FILES < <(find "$SCAN_DIR" -maxdepth 1 -type f -name '*.json' -print)
 if (( REPO_COUNT > ${#JSON_FILES[@]} )); then
     echo "Requested $REPO_COUNT repos, but found only ${#JSON_FILES[@]} JSON files in $SCAN_DIR." >&2
@@ -29,17 +56,22 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
         exit 1
     fi
     mkdir -p "$OUT"
+    DURATION_CSV="$OUT/analysis_duration.csv"
+    printf 'repo,record,tool,duration_ms,ai_commits_count,weighted_ms,total_weighted_ms,status\n' \
+        > "$DURATION_CSV"
 
-    START_MS="$(date +%s%3N)"
+    REPO_START_MS="$(date +%s%3N)"
+    COMPLETED_WEIGHTED_MS="$TOTAL_WEIGHTED_MS"
+    printf '%s,total,,0,0,0,%d,started\n' "$REPO" "$TOTAL_WEIGHTED_MS" >> "$DURATION_CSV"
     echo "Cloning $REPO into $PROJ"
-    git clone --quiet "https://github.com/$REPO.git" "$PROJ"
+    run_timed clone git clone --quiet "https://github.com/$REPO.git" "$PROJ"
     echo "Analyzing: $PROJ"
 
     echo running scc
-    SCC_OUTPUT="$(docker run --rm --cpus=4 \
+    run_timed scc docker run --rm --cpus=4 \
         -v "$PROJ:/pwd:ro" \
-        tool-scc scc --format json /pwd)"
-    printf '%s\n' "$SCC_OUTPUT" > "$OUT/scc_out.scc"
+        tool-scc scc --format json /pwd > "$OUT/scc_out.scc"
+    SCC_OUTPUT="$(cat "$OUT/scc_out.scc")"
     SCC_LANGUAGES="$(jq -er '
         def code($name): ([.[] | select(.Name == $name) | .Code] | add // 0);
         code("Java") as $java
@@ -55,15 +87,15 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
         "$JAVA_CODE" "$CSHARP_CODE" "$LANGUAGE"
 
     echo running lag calc graphing
-    docker run --rm --cpus=4 \
+    run_timed technical_lag_graph docker run --rm --cpus=4 \
         -v "$PROJ:/data" \
         -v "$OUT:/out" \
         tool-lag:latest \
         create-dependency-graph \
         --projects-dir=/data \
         --output-path=/out
-        echo running lag calc
-    docker run --rm --cpus=4 \
+    echo running lag calc
+    run_timed technical_lag_calculation docker run --rm --cpus=4 \
         -v "$OUT:/out" \
         tool-lag:latest \
         calculate-technical-lag \
@@ -71,12 +103,14 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
         --output-path=/out
 
     echo running Truckfactor
-    PROJ="$PROJ" OUT="$OUT" docker compose -f "$TOOLS_DIR/Truck-Factor/compose.yml" run --rm commit_info
-    PROJ="$PROJ" OUT="$OUT" docker compose -f "$TOOLS_DIR/Truck-Factor/compose.yml" run --rm execute
+    run_timed truck_factor_commit_info env "PROJ=$PROJ" "OUT=$OUT" \
+        docker compose -f "$TOOLS_DIR/Truck-Factor/compose.yml" run --rm commit_info
+    run_timed truck_factor_execute env "PROJ=$PROJ" "OUT=$OUT" \
+        docker compose -f "$TOOLS_DIR/Truck-Factor/compose.yml" run --rm execute
 
     if [[ "$LANGUAGE" == "java" ]]; then
         echo running tsdetector
-        docker run --rm --cpus=4 \
+        run_timed tsdetect docker run --rm --cpus=4 \
             -v "$PROJ:/project" \
             -v "$OUT:/out" \
             test-smell-detector \
@@ -85,15 +119,18 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
             -o /out/test-smells.csv
     else
         echo running xnose
-        docker run --rm --cpus=4 \
+        run_timed xnose docker run --rm --cpus=4 \
             -v "$PROJ:/repo" \
             -v "$OUT:/out" \
             tool-xnose
     fi
 
-    DURATION_MS=$(( $(date +%s%3N) - START_MS ))
+    DURATION_MS=$(( $(date +%s%3N) - REPO_START_MS ))
     WEIGHTED_MS=$(( DURATION_MS * AI_COMMITS * 2 ))
-    TOTAL_WEIGHTED_MS=$(( TOTAL_WEIGHTED_MS + WEIGHTED_MS ))
+    TOTAL_WEIGHTED_MS=$(( COMPLETED_WEIGHTED_MS + WEIGHTED_MS ))
+    COMPLETED_WEIGHTED_MS="$TOTAL_WEIGHTED_MS"
+    printf '%s,total,,%d,%d,%d,%d,complete\n' \
+        "$REPO" "$DURATION_MS" "$AI_COMMITS" "$WEIGHTED_MS" "$TOTAL_WEIGHTED_MS" >> "$DURATION_CSV"
     printf '%s: %s analysis took %d ms; multiplied by 2 x  %d AI commits = %d ms\n' \
         "$REPO" "$LANGUAGE" "$DURATION_MS" "$AI_COMMITS" "$WEIGHTED_MS"
 done
