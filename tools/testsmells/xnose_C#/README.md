@@ -25,3 +25,7 @@ docker run --rm -v "$PROJ:/repo" -v "$OUT:/out" tool-xnose /repo/path/to/project
 ```
 
 The report is written to `$OUT/xnose-next-report.json`.
+
+The image keeps .NET 10 as its default SDK and includes .NET 11 side-by-side.
+This lets xNose load repositories that pin .NET 11 in `global.json` without
+changing that repository's files or changing SDK selection for .NET 10 projects.
