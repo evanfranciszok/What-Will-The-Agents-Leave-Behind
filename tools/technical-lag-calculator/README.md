@@ -39,6 +39,20 @@ docker run --rm \
   --output-path=/data/lag-output
 ```
 
+New dependency-graph results include the analyzed commit's committer timestamp.
+Technical lag is calculated using only releases published at or before that timestamp.
+For older graph JSON files without commit metadata, pass `--as-of` as an ISO-8601
+timestamp or UTC date (`YYYY-MM-DD`, interpreted through the end of that day):
+
+```bash
+calculate-technical-lag \
+  --dependency-graph-dirs=/data/lag-output \
+  --output-path=/data/lag-output \
+  --as-of=2024-03-15
+```
+
+An explicit `--as-of` value overrides the timestamp stored in every input graph file.
+
 ## native
 
 Import the project to IntelliJ as a gradle project and add a custom run configuration.

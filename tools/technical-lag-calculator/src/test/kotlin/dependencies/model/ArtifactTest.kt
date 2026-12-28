@@ -9,6 +9,10 @@ import kotlinx.datetime.toInstant
 import org.junit.jupiter.api.Test
 import commands.calculateTechnicalLag.model.ReleaseFrequencyDto
 import commands.calculateTechnicalLag.model.TechnicalLagDto
+import shared.analyzerResultDtos.ArtifactDto
+import shared.analyzerResultDtos.ArtifactVersionDto
+import shared.analyzerResultDtos.ProjectDto
+import shared.project.Project
 import kotlin.test.assertEquals
 
 class ArtifactTest {
@@ -45,6 +49,41 @@ class ArtifactTest {
         )
 
         assertEquals(null, artifact.getTechLagForVersion(rawVersion = "1.1.0", versionType = VersionType.Patch))
+    }
+
+    @Test
+    fun getTechLagUsesOnlyVersionsReleasedByTheCutoff() {
+        val firstRelease = LocalDateTime(2024, 1, 1, 0, 0).toInstant(TimeZone.UTC).toEpochMilliseconds()
+        val secondRelease = LocalDateTime(2024, 1, 2, 0, 0).toInstant(TimeZone.UTC).toEpochMilliseconds()
+        val futureRelease = LocalDateTime(2024, 1, 3, 0, 0).toInstant(TimeZone.UTC).toEpochMilliseconds()
+        val project = Project(
+            ProjectDto(
+                artifacts = listOf(
+                    ArtifactDto(
+                        artifactId = "artifactId",
+                        groupId = "groupId",
+                        versions = listOf(
+                            ArtifactVersionDto("1.0.0", firstRelease, false),
+                            ArtifactVersionDto("1.0.1", secondRelease, false),
+                            ArtifactVersionDto("2.0.0", futureRelease, false)
+                        )
+                    )
+                ),
+                graphs = emptyList(),
+                graph = emptyList(),
+                ecosystem = "maven"
+            ),
+            asOfTimestamp = secondRelease
+        )
+
+        val techLag = project.artifacts.single().getTechLagForVersion("1.0.0", VersionType.Major)
+
+        assertEquals("1.0.1", techLag?.version)
+        assertEquals(1L, techLag?.libDays)
+        assertEquals(1, techLag?.numberOfMissedReleases)
+        assertEquals(2.0, techLag?.releaseFrequency?.releasesPerDay)
+        assertEquals(14.0, techLag?.releaseFrequency?.releasesPerWeek)
+        assertEquals(60.0, techLag?.releaseFrequency?.releasesPerMonth)
     }
 
     @Test

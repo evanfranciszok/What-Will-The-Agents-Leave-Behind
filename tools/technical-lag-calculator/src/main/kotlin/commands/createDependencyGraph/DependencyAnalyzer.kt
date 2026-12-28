@@ -6,6 +6,8 @@ import shared.analyzerResultDtos.EnvironmentInfoDto
 import shared.analyzerResultDtos.ProjectInfoDto
 import shared.analyzerResultDtos.RepositoryInfoDto
 import org.apache.logging.log4j.kotlin.logger
+import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.revwalk.RevWalk
 import org.ossreviewtoolkit.analyzer.Analyzer
 import org.ossreviewtoolkit.analyzer.PackageManagerFactory
 import org.ossreviewtoolkit.analyzer.determineEnabledPackageManagers
@@ -112,7 +114,8 @@ internal class DependencyAnalyzer {
                         version = it.id.version,
                     )
                 }
-                    ?: emptyList()
+                    ?: emptyList(),
+                commitTimestamp = getCommitTimestamp(projectPath, results.repository.vcs.revision)
             ),
             environmentInfo = EnvironmentInfoDto(
                 ortVersion = results.analyzer?.environment?.ortVersion ?: "ORT version not found",
@@ -120,5 +123,18 @@ internal class DependencyAnalyzer {
             ),
             dependencyGraphs = results.analyzer?.result?.dependencyGraphs ?: emptyMap()
         )
+    }
+
+    private fun getCommitTimestamp(projectPath: File, revision: String): Long? {
+        if (revision.isBlank()) return null
+
+        return Git.open(projectPath).use { git ->
+            val commitId = requireNotNull(git.repository.resolve(revision)) {
+                "Could not resolve analyzed repository revision '$revision' in $projectPath"
+            }
+            RevWalk(git.repository).use { revWalk ->
+                revWalk.parseCommit(commitId).commitTime.toLong() * 1_000
+            }
+        }
     }
 }

@@ -16,7 +16,7 @@ class Project(
     val artifactId: String = "",
     val groupId: String = ""
 ): StatisticsContainer() {
-    constructor(projectDto: ProjectDto) : this(
+    constructor(projectDto: ProjectDto, asOfTimestamp: Long? = null) : this(
         artifacts = projectDto.artifacts.map {
             Artifact(
                 versions = it.versions.map {
@@ -28,6 +28,7 @@ class Project(
                 },
                 groupId = it.groupId,
                 artifactId = it.artifactId,
+                asOfTimestamp = asOfTimestamp
             )
         },
         ecosystem = projectDto.ecosystem,

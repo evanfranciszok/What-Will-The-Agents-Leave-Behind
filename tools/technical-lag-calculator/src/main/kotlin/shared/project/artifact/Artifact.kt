@@ -18,8 +18,13 @@ class Artifact(
     val groupId: String,
     val sortedVersions: List<ArtifactVersion> = versions.sorted(),
     private val versionToVersionTypeToTechLag: MutableMap<String, TechnicalLagDto> =
-        mutableMapOf()
+        mutableMapOf(),
+    private val asOfTimestamp: Long? = null
 ) {
+
+    private val availableVersions = asOfTimestamp?.let { cutoff ->
+        sortedVersions.filter { it.releaseDate <= cutoff }
+    } ?: sortedVersions
 
     override fun toString(): String {
         return "${groupId}:${artifactId} with ${sortedVersions.size} versions."
@@ -44,7 +49,7 @@ class Artifact(
         }
     }
 
-    val releaseFrequency by lazy { calculateReleaseFrequency(sortedVersions) }
+    val releaseFrequency by lazy { calculateReleaseFrequency(availableVersions) }
 
 
     private fun calculateReleaseFrequency(versions: List<ArtifactVersion>): ReleaseFrequencyDto {
@@ -131,12 +136,12 @@ class Artifact(
 
     private fun calculateTechnicalLag(version: String, versionType: VersionType): TechnicalLagDto? {
 
-        return if (sortedVersions.isEmpty()) {
+        return if (availableVersions.isEmpty()) {
             null
         } else {
             val newestVersion =
-                ArtifactVersion.findHighestApplicableVersion(version, sortedVersions, versionType)
-            val currentVersion = sortedVersions.find { it.versionNumber == version }
+                ArtifactVersion.findHighestApplicableVersion(version, availableVersions, versionType)
+            val currentVersion = availableVersions.find { it.versionNumber == version }
             if (newestVersion != null && currentVersion != null) {
 
                 val differenceInDays = getDifferenceInDays(
@@ -145,7 +150,7 @@ class Artifact(
                 )
 
                 val filteredVersions =
-                    sortedVersions.filter { it.semver.isStable || currentVersion.semver.isPreRelease == it.semver.isPreRelease }
+                    availableVersions.filter { it.semver.isStable || currentVersion.semver.isPreRelease == it.semver.isPreRelease }
 
                 val missedReleases =
                     filteredVersions.indexOfFirst { it.versionNumber == newestVersion.versionNumber } - filteredVersions.indexOfFirst { it.versionNumber == currentVersion.versionNumber }
@@ -153,7 +158,7 @@ class Artifact(
                 TechnicalLagDto(
                     libDays = differenceInDays,
                     version = newestVersion.versionNumber,
-                    distance = calculateReleaseDistance(newestVersion, currentVersion),
+                    distance = calculateReleaseDistance(newestVersion, currentVersion, availableVersions),
                     numberOfMissedReleases = missedReleases,
                     releaseFrequency = releaseFrequency
                 )
@@ -165,7 +170,8 @@ class Artifact(
 
     private fun calculateReleaseDistance(
         newer: ArtifactVersion,
-        older: ArtifactVersion
+        older: ArtifactVersion,
+        versions: List<ArtifactVersion>
     ): Triple<Int, Int, Int> {
         val oldSemVer = older.semver
         val newSemVer = newer.semver
@@ -174,8 +180,8 @@ class Artifact(
             return Triple(0, 0, 0)
         }
 
-        val newerIdx = sortedVersions.indexOf(newer)
-        val olderIdx = sortedVersions.indexOf(older)
+        val newerIdx = versions.indexOf(newer)
+        val olderIdx = versions.indexOf(older)
 
         var majorCounter = 0
         var minorCounter = 0
@@ -185,7 +191,7 @@ class Artifact(
         var maxMinor = if (maxMajor == newSemVer.major) oldSemVer.minor else -1
 
         for (i in (olderIdx + 1)..newerIdx) {
-            val current = sortedVersions[i].semver
+            val current = versions[i].semver
 
             if (current.isStable || current.isPreRelease == oldSemVer.isPreRelease) {
                 when {

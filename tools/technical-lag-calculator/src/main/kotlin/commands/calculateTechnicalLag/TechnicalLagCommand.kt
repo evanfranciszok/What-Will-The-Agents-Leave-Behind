@@ -2,6 +2,7 @@ package commands.calculateTechnicalLag
 
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.types.path
@@ -15,6 +16,10 @@ import shared.analyzerResultDtos.ProjectDto
 import shared.project.Project
 import reporter.Reporter
 import java.nio.file.Files
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 import kotlin.io.path.createDirectories
 import kotlin.io.path.extension
 
@@ -38,6 +43,21 @@ class CalculateTechnicalLag : CliktCommand() {
     )
         .path(mustExist = false, mustBeReadable = false, canBeFile = false)
         .required()
+
+    private val asOf by option(
+        "--as-of",
+        help = "Override the graph's commit timestamp (ISO-8601 instant, or UTC date YYYY-MM-DD)"
+    ).convert { value ->
+        try {
+            Instant.parse(value).toEpochMilli()
+        } catch (_: DateTimeParseException) {
+            try {
+                LocalDate.parse(value).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() - 1
+            } catch (_: DateTimeParseException) {
+                fail("Expected an ISO-8601 instant or UTC date (YYYY-MM-DD), got '$value'")
+            }
+        }
+    }
 
     override fun run(): Unit = runBlocking {
         outputPath.createDirectories()
@@ -65,8 +85,16 @@ class CalculateTechnicalLag : CliktCommand() {
                     return@forEach
                 }
 
+                val cutoff = asOf ?: analyzerResult.repositoryInfo.commitTimestamp
+                if (cutoff == null) {
+                    logger.warn {
+                        "No commit timestamp found for ${file.name}; calculating against all known releases. " +
+                                "Use --as-of to specify a historical cutoff."
+                    }
+                }
+
                 val projectsWithStats = analyzerResult.projectDtos.map { dependencyGraphsDto ->
-                    val project = Project(dependencyGraphsDto)
+                    val project = Project(dependencyGraphsDto, cutoff)
 
                     technicalLagStatisticsService.connectDependenciesToStats(project)
                     techLagExport.addAll(technicalLagStatisticsService.getTechnicalLagExport(project))
