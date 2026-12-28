@@ -76,6 +76,8 @@ PROJ="$PROJ" OUT="$OUT" docker compose -f "/path/to/Truck-Factor/compose.yml" ru
 
 `commit_info` writes its extraction files (`commitinfo.log`, `commitfileinfo.log`, and `filelist.log`) into `PROJ`. `execute` writes its output to `"$OUT/truck-factor-output.txt"` and also prints it to the terminal.
 
+The report includes the existing pruned integer TF, the preliminary TF before pruning, and a fractional TF index interpolated across the greedy coverage step that crosses the 50% threshold. The fractional index is an additional comparison metric; it does not change the existing TF calculation.
+
 To build and run the JAR directly from another working directory, Maven and Java must be installed. After extracting repository history as above, use:
 
 ```sh

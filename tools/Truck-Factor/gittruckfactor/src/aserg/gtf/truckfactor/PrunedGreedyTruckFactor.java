@@ -20,6 +20,7 @@ import aserg.gtf.model.authorship.Repository;
 
 public class PrunedGreedyTruckFactor extends TruckFactor {
 	private static final Logger LOGGER = Logger.getLogger(TruckFactor.class);
+	private static final float COVERAGE_THRESHOLD = 0.5f;
 
 	private TFInfo tfInfo = new TFInfo();
 	private float minPercentage;
@@ -35,15 +36,26 @@ public class PrunedGreedyTruckFactor extends TruckFactor {
 		int repFilesSize = repository.getFiles().size();
 		int factor = 0;
 		float coverage = 1;
-		int nFilesTop1Dev = getNumFilesTopDev(authorsMap);
+		float coverageBeforeCrossing = Float.NaN;
+		double fractionalTf = Double.NaN;
 		while(authorsMap.size()>0){
 			coverage = getCoverage(repFilesSize, authorsMap);
-			if (coverage<0.5)
+			if (coverage<COVERAGE_THRESHOLD)
 				break;			
 			removeTopAuthor(repFilesSize, authorsMap);
 			factor++;
+			float coverageAfterRemoval = getCoverage(repFilesSize, authorsMap);
+			if (coverageAfterRemoval < COVERAGE_THRESHOLD) {
+				coverageBeforeCrossing = coverage;
+				fractionalTf = (factor - 1)
+						+ (coverageBeforeCrossing - COVERAGE_THRESHOLD)
+						/ (coverageBeforeCrossing - coverageAfterRemoval);
+			}
 		}
 		tfInfo.setCoverage(getCoverage(repFilesSize, authorsMap));
+		tfInfo.setPrePruningTf(factor);
+		tfInfo.setCoverageBeforeCrossing(coverageBeforeCrossing);
+		tfInfo.setFractionalTf(fractionalTf);
 		tfInfo.setTf(factor);
 		tfInfo.setTotalFiles(repFilesSize);
 		
@@ -75,15 +87,6 @@ public class PrunedGreedyTruckFactor extends TruckFactor {
 		return topDev;
 	}
 
-	private int getNumFilesTopDev(Map<Developer, Set<File>> authorsMap) {
-		int maxFiles = 0;
-		for (Set<File> files : authorsMap.values()) {
-			if (files.size()>maxFiles)
-				maxFiles = files.size();
-		}
-		return maxFiles;
-	}
-
 	private Map<Developer, Set<File>> getFilesAuthorMap(Repository repository){
 		Map<Developer, Set<File>> map = new HashMap<Developer, Set<File>>();
 		List<Developer> developers = repository.getDevelopers();
@@ -102,6 +105,8 @@ public class PrunedGreedyTruckFactor extends TruckFactor {
 	}
 
 	private float getCoverage(int repFilesSize, Map<Developer, Set<File>> authorsMap) {
+		if (repFilesSize == 0)
+			return 0;
 		Set<File> authorsSet = new HashSet<File>();
 		for (Entry<Developer, Set<File>> entry : authorsMap.entrySet()) {
 			for (File file : entry.getValue()) {
