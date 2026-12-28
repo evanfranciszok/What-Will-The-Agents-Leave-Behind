@@ -51,6 +51,7 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
     REPO_NAME="${REPO//\//_}"
     PROJ="/tmp/$REPO_NAME"
     OUT="$TOOLS_DIR/testout/$REPO_NAME"
+    CACHE="$TOOLS_DIR/testout/cache"
     if [[ -e "$PROJ" ]]; then
         echo "Repository path already exists: $PROJ" >&2
         exit 1
@@ -88,6 +89,7 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
 
     echo running lag calc graphing
     run_timed technical_lag_graph docker run --rm --cpus=4 \
+        -v "$CACHE:/cache" \
         -v "$PROJ:/data" \
         -v "$OUT:/out" \
         tool-lag:latest \

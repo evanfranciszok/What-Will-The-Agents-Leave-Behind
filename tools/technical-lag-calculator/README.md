@@ -39,6 +39,37 @@ docker run --rm \
   --output-path=/data/lag-output
 ```
 
+### Persistent deps.dev cache
+
+Graph creation fetches release metadata from deps.dev. The tool stores HTTP-cacheable
+responses on disk and honors the server's cache headers: fresh responses are reused,
+while expired responses are revalidated or fetched again. This keeps the cached data
+consistent with normal HTTP caching and leaves the generated graph format unchanged.
+
+The default cache directory is `~/.cache/technical-lag-calculator/deps-dev` for the
+current OS user. In Docker, the image redirects deps.dev, ORT, Gradle, Maven, and NuGet
+caches under `/cache`. Mount one host directory there to preserve them across container
+removal. Keeping or removing `--rm` alone does not share files between separate
+`docker run` invocations.
+
+```bash
+CACHE="$HOME/.cache/technical-lag-calculator"
+mkdir -p "$CACHE"
+
+docker run --rm \
+  -v "$CACHE:/cache" \
+  -v /home/evanf/testRepo/jellyfin:/data/jellyfin \
+  -v /home/evanf/testRepo/lag-output:/data/lag-output \
+  technical-lag-calc:latest \
+  create-dependency-graph \
+  --projects-dir=/data/jellyfin \
+  --output-path=/data/lag-output
+```
+
+The deps.dev cache uses normal HTTP freshness and validation rules, so stale entries
+are not treated as permanently valid. ORT still analyzes each commit; the package-manager
+caches only avoid repeating eligible downloads.
+
 New dependency-graph results include the analyzed commit's committer timestamp.
 Technical lag is calculated using only releases published at or before that timestamp.
 For older graph JSON files without commit metadata, pass `--as-of` as an ISO-8601

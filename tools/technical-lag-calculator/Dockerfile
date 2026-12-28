@@ -42,6 +42,16 @@ RUN apt-get update && \
 
 ENV DOTNET_ROOT=/usr/lib/dotnet
 
+# Keep all persistent package-manager and tool caches under one mount point.
+ENV TOOL_LAG_CACHE_DIR=/cache/deps-dev \
+    GRADLE_USER_HOME=/cache/gradle \
+    NUGET_PACKAGES=/cache/nuget/packages \
+    NUGET_HTTP_CACHE_PATH=/cache/nuget/http-cache
+
+RUN mkdir -p /cache/ort /cache/maven/repository /root/.m2 && \
+    ln -s /cache/ort /root/.ort && \
+    ln -s /cache/maven/repository /root/.m2/repository
+
 # Install Node.js and Yarn
 RUN curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /usr/share/keyrings/nodesource.gpg && \
     echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_21.x nodistro main" | tee /etc/apt/sources.list.d/nodesource.list && \

@@ -24,6 +24,7 @@ docker build -t tool-xnose tools/testsmells/xnose_C#
 ```bash
 PROJ="/home/evanf/testRepo/c#/jellyfin"
 OUT="/home/evanf/testRepo/out"
+CACHE="/home/evanf/testRepo/cache"
 echo analyzing: $PROJ
 # scc
 docker run --rm \
@@ -33,12 +34,14 @@ docker run --rm \
     
 # technical lag calc
 docker run --rm \
+    -v "$CACHE:/cache" \
     -v $PROJ:/data \
     -v $OUT:/out \
     tool-lag:latest \
     create-dependency-graph \
     --projects-dir=/data \
     --output-path=/out
+
 docker run --rm \
     -v $OUT:/out \
     tool-lag:latest \

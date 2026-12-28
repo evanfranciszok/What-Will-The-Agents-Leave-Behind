@@ -5,6 +5,7 @@ import io.ktor.client.call.*
 import io.ktor.client.engine.apache.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.cache.*
+import io.ktor.client.plugins.cache.storage.FileStorage
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.serialization.kotlinx.json.*
@@ -19,34 +20,54 @@ import network.dependencies.model.Version
 import org.apache.logging.log4j.kotlin.logger
 import shared.project.artifact.ArtifactVersion
 import util.TimeHelper.dateToMs
+import java.io.File
 import java.net.URLEncoder
 
 class DepsClient(
-    private val httpClient: HttpClient = HttpClient(Apache) {
-        install(HttpCache)
-        engine {
-            followRedirects = true
-            socketTimeout = 10_000
-            connectTimeout = 10_000
-            connectionRequestTimeout = 20_000
-        }
-        install(ContentNegotiation) {
-            json(
-                Json { ignoreUnknownKeys = true }
-            )
-        }
-        install(HttpTimeout) {
-            requestTimeoutMillis = 15000
-            connectTimeoutMillis = 15000
-            socketTimeoutMillis = 15000
-        }
-        install(HttpRequestRetry) {
-            retryOnExceptionOrServerErrors(5)
-            exponentialDelay()
-        }
-    },
+    private val httpClient: HttpClient = createHttpClient(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
+
+    companion object {
+        private fun createHttpClient(): HttpClient {
+            val cacheDirectory = defaultCacheDirectory()
+            return HttpClient(Apache) {
+                install(HttpCache) {
+                    publicStorage(FileStorage(File(cacheDirectory, "public")))
+                    privateStorage(FileStorage(File(cacheDirectory, "private")))
+                }
+                engine {
+                    followRedirects = true
+                    socketTimeout = 10_000
+                    connectTimeout = 10_000
+                    connectionRequestTimeout = 20_000
+                }
+                install(ContentNegotiation) {
+                    json(
+                        Json { ignoreUnknownKeys = true }
+                    )
+                }
+                install(HttpTimeout) {
+                    requestTimeoutMillis = 15000
+                    connectTimeoutMillis = 15000
+                    socketTimeoutMillis = 15000
+                }
+                install(HttpRequestRetry) {
+                    retryOnExceptionOrServerErrors(5)
+                    exponentialDelay()
+                }
+            }
+        }
+
+        private fun defaultCacheDirectory(): File {
+            val configuredDirectory = System.getenv("TOOL_LAG_CACHE_DIR")
+            return if (configuredDirectory.isNullOrBlank()) {
+                File(System.getProperty("user.home"), ".cache/technical-lag-calculator/deps-dev")
+            } else {
+                File(configuredDirectory)
+            }
+        }
+    }
 
     fun close() {
         httpClient.close()
