@@ -27,14 +27,15 @@ import java.util.stream.Collectors;
  * {@code FooTests}, {@code FooTestCase}, {@code FooIT} or {@code TestFoo}. It is paired with
  * {@code Foo.java} in the same package under the module's {@code src/main/java}; when no such
  * class exists the test is still analysed, without a production file. Build output, VCS and IDE
- * directories are skipped.
+ * directories, including Maven archetype templates, are skipped.
  */
 public class ProjectMonitoringInputGenerator {
 
     private static final List<String> TEST_SOURCE_ROOTS = Arrays.asList("src/test/java", "src/androidTest/java");
     private static final String PRODUCTION_SOURCE_ROOT = "src/main/java";
     private static final String[] SKIPPED_DIRECTORIES = {
-            "build", "target", "out", "bin", "node_modules", ".git", ".gradle", ".idea", ".mvn"
+            "build", "target", "out", "bin", "node_modules", ".git", ".gradle", ".idea", ".mvn",
+            "archetype-resources"
     };
     private static final Pattern TEST_SUFFIX = Pattern.compile("^(.+?)(Tests?|TestCase|IT)$");
     private static final Pattern TEST_PREFIX = Pattern.compile("^Test([A-Z].*)$");

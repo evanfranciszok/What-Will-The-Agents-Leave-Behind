@@ -115,7 +115,7 @@ for JSON_FILE in "${JSON_FILES[@]}"; do
         run_timed tsdetect docker run --rm --cpus=4 \
             -v "$PROJ:/project" \
             -v "$OUT:/out" \
-            test-smell-detector \
+            tool-tsdetect \
             -g numerical \
             -p /project \
             -o /out/test-smells.csv

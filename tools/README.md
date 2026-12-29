@@ -57,7 +57,7 @@ PROJ="$PROJ" OUT="$OUT" docker compose -f "tools/Truck-Factor/compose.yml" run -
 docker run --rm \
   -v "$PROJ:/project" \
   -v $OUT:/out \
-  test-smell-detector \
+  tool-tsdetect \
   -g numerical \
   -p /project \
   -o /out/test-smells.csv

@@ -84,6 +84,7 @@ class ProjectMonitoringInputGeneratorTest {
         file("src/main/java/com/shop/CartTest.java");
         file("build/generated/src/test/java/com/shop/GeneratedTest.java");
         file("target/src/test/java/com/shop/CopiedTest.java");
+        file("archetype-resources/src/test/java/com/shop/TemplateTest.java");
 
         Map<String, InputData> inputs = scan();
 
