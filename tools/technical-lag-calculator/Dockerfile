@@ -73,5 +73,5 @@ WORKDIR /app
 COPY --from=build /app/build /app/build
 
 # Set the entrypoint and default command
-ENTRYPOINT ["./build/install/technical-lag-calculator/bin/technical-lag-calculator"]
+ENTRYPOINT ["sh", "-c", "mkdir -p /cache/deps-dev /cache/ort/cache/analyzer/maven/remote-artifacts /cache/gradle /cache/maven/repository /cache/nuget/packages /cache/nuget/http-cache && exec ./build/install/technical-lag-calculator/bin/technical-lag-calculator \"$@\"", "--"]
 CMD ["--help"]

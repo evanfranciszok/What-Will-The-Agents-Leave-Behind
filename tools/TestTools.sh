@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-REPO_COUNT=10
+REPO_COUNT=20
 TOOLS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SCAN_DIR="$TOOLS_DIR/../results/top-scan"
 TOTAL_WEIGHTED_MS=0
