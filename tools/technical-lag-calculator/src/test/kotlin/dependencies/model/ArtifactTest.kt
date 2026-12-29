@@ -12,6 +12,7 @@ import commands.calculateTechnicalLag.model.TechnicalLagDto
 import shared.analyzerResultDtos.ArtifactDto
 import shared.analyzerResultDtos.ArtifactVersionDto
 import shared.analyzerResultDtos.ProjectDto
+import shared.project.DependencyNode
 import shared.project.Project
 import kotlin.test.assertEquals
 
@@ -49,6 +50,19 @@ class ArtifactTest {
         )
 
         assertEquals(null, artifact.getTechLagForVersion(rawVersion = "1.1.0", versionType = VersionType.Patch))
+    }
+
+    @Test
+    fun nonSemverDependencyVersionIsPreservedButHasNoTechnicalLag() {
+        val node = DependencyNode.create(artifactIdx = 0, version = "main")
+        val artifact = Artifact(
+            artifactId = "artifactId",
+            groupId = "groupId",
+            versions = listOf(ArtifactVersion.create("1.0.0", releaseDate = 0L))
+        )
+
+        assertEquals("main", node.usedVersion)
+        assertEquals(null, artifact.getTechLagForVersion(node.usedVersion, VersionType.Major))
     }
 
     @Test

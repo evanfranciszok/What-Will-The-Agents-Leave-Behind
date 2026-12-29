@@ -63,6 +63,27 @@ class DepsClientCacheTest {
         }
     }
 
+    @Test
+    fun notFoundResponseReturnsNoVersionsWithoutTryingToDeserializeBody() = runTest {
+        val httpClient = HttpClient(MockEngine {
+            respond(
+                content = ByteReadChannel("package not found"),
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("text/plain; charset=utf-8")
+                )
+            )
+        }) {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+        val client = DepsClient(httpClient = httpClient)
+
+        assertEquals(emptyList(), client.getVersionsForPackage("maven", "com.starrocks", "fe-spi"))
+        client.close()
+    }
+
     private fun createClient(
         cacheDirectory: File,
         cacheControl: String,

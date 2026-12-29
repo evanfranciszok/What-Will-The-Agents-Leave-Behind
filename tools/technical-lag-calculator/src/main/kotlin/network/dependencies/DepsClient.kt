@@ -8,6 +8,7 @@ import io.ktor.client.plugins.cache.*
 import io.ktor.client.plugins.cache.storage.FileStorage
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -89,10 +90,12 @@ class DepsClient(
 
             val responseDto = try {
                 val response = httpClient.get(requestUrl)
-
-                val currentResponse = response.body<DepsResponseDto>()
-
-                currentResponse
+                if (response.status.value !in 200..299) {
+                    logUnsuccessfulResponse(requestUrl, response.status)
+                    null
+                } else {
+                    response.body<DepsResponseDto>()
+                }
             } catch (exception: Exception) {
                 logger.error { "Exception during http call to $requestUrl. $exception" }
 
@@ -125,17 +128,29 @@ class DepsClient(
 
             try {
                 val response = httpClient.request(requestUrl)
-                response.body<DepsTreeResponseDto>()
+                if (response.status.value !in 200..299) {
+                    logUnsuccessfulResponse(requestUrl, response.status)
+                    null
+                } else {
+                    response.body<DepsTreeResponseDto>()
+                }
             } catch (exception: Exception) {
                 logger.error { "Exception during http call to $requestUrl. $exception" }
 
                 null
             }
 
-
         } else {
             logger.error { "Currently unsupported package manager $ecosystem" }
             null
+        }
+    }
+
+    private fun logUnsuccessfulResponse(url: String, status: HttpStatusCode) {
+        if (status == HttpStatusCode.NotFound) {
+            logger.warn { "deps.dev has no data for $url (HTTP $status)." }
+        } else {
+            logger.error { "deps.dev request to $url returned HTTP $status." }
         }
     }
 

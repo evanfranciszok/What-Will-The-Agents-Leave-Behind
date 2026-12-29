@@ -1,5 +1,6 @@
 package shared.project.artifact
 
+import io.github.z4kn4fein.semver.VersionFormatException
 import io.github.z4kn4fein.semver.toVersion
 
 private fun String.normalizeSemver(): String {
@@ -40,6 +41,13 @@ class ArtifactVersion private constructor(
         fun validateAndHarmonizeVersionString(version: String): String {
             return version.normalizeSemver().toVersion(strict = false).toString()
         }
+
+        fun tryValidateAndHarmonizeVersionString(version: String): String? =
+            try {
+                validateAndHarmonizeVersionString(version)
+            } catch (_: VersionFormatException) {
+                null
+            }
 
         fun findHighestApplicableVersion(
             version: String,

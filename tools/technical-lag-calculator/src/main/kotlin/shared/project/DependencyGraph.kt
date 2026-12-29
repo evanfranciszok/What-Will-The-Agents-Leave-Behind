@@ -50,7 +50,8 @@ class DependencyNode private constructor(
 
     companion object {
         fun create(artifactIdx: Int, version: String): DependencyNode {
-            return DependencyNode(artifactIdx, ArtifactVersion.validateAndHarmonizeVersionString(version))
+            val normalizedVersion = ArtifactVersion.tryValidateAndHarmonizeVersionString(version) ?: version
+            return DependencyNode(artifactIdx, normalizedVersion)
         }
     }
 

@@ -35,7 +35,7 @@ class Artifact(
      * versionType (major, minor, patch).
      */
     fun getTechLagForVersion(rawVersion: String, versionType: VersionType): TechnicalLagDto? {
-        val version = ArtifactVersion.validateAndHarmonizeVersionString(rawVersion)
+        val version = ArtifactVersion.tryValidateAndHarmonizeVersionString(rawVersion) ?: return null
         val ident = "$version-$versionType"
 
         return if (versionToVersionTypeToTechLag.contains(ident)) {
