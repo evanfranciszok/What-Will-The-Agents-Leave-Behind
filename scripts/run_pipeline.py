@@ -213,8 +213,19 @@ def analyze_repo_commits(
 
         # Analyze commit
         try:
-            # 1. Debt Analysis (always run when changes contain code)
-            debt_result = analyze_commit_debt(
+
+            # Determine language
+            # 1. scc
+            # scc_results = analyze_lines(
+            #     repo_dir=repo_dir,
+            #     sha=sha,
+            #     repo_name=repo_name,
+            #     workers=workers,
+            # )
+            # scc_results.append(scc_results)
+
+            # 2. Debt Analysis (always run when changes contain code)
+            debt_finding = analyze_commit_debt(
                 repo_dir=repo_dir,
                 sha=sha,
                 ai_tool=ai_tool,
@@ -223,47 +234,22 @@ def analyze_repo_commits(
                 sonarqube_only=sonarqube_only,
                 workers=workers,
             )
-            debt_results.append(debt_result)
+            debt_results.append(debt_finding)
+            sys.exit()
+
+            # 3. TF
+            # TF_finding = analyze_truck_factor()
+            # TF_results.append(TF_finding)
+
+            # 4. Lag
+            # Lag_finding = analyze_technical_lag()
+            # Lag_results.append(Lag_finding)
+
+            # 5. Dependency Obsolescence
+            # dep_finding = analyze_dependency_obsolescence()
+            # Xnose_results.append(dep_finding)
+
             completed_shas.add(sha)
-
-#             # 2. Lifecycle Analysis (ALWAYS RUN - core research metric)
-#             # Tracks file survival, churn, fixes, refactoring after AI commits.
-#             # Previously gated behind deep_scan flag, but this is essential for
-#             # the dashboard's "File Stability" and "File Lifecycle Timeline" sections.
-#             lifecycle_result = None
-#             if head_sha:
-#                 try:
-#                     lifecycle_result = analyze_commit_lifecycle(
-#                         repo_dir=repo_dir,
-#                         sha=sha,
-#                         ai_tool=ai_tool,
-#                         default_head=head_sha,
-#                         repo_name=repo_name,
-#                         debug=save_details,
-#                     )
-#                 except Exception as e:
-#                     logger.warning("Lifecycle analysis failed for %s: %s", sha[:8], e)
-#
-#             # 3. Destiny Analysis (ALWAYS RUN - Code Survival)
-#             # Tracks syntactic line survival (git blame)
-#             # This is distinct from deep_scan (CodeQL/SonarQube) which is optional
-#             destiny_result = None
-#             try:
-#                 destiny_result = analyze_code_destiny(
-#                     repo_dir=repo_dir,
-#                     sha=sha,
-#                     debug=save_details,
-#                 )
-#             except Exception as e:
-#                 logger.warning("Destiny analysis failed for %s: %s", sha[:8], e)
-
-            # Collect lifecycle and destiny results for output files
-            # if lifecycle_result:
-            #     lifecycle_results.append(lifecycle_result)
-            # if destiny_result:
-            #     # Add repo info for dashboard cross-referencing
-            #     destiny_result["repo"] = repo_name
-            #     destiny_results.append(destiny_result)
 
             # Save per-commit detail file if enabled
             if debug_dir:
@@ -280,8 +266,8 @@ def analyze_repo_commits(
                     }
 
                     # Add debt debug info
-                    if debt_result.get("_debug"):
-                        commit_debug_data["debt_debug"] = debt_result["_debug"]
+                    if debt_finding.get("_debug"):
+                        commit_debug_data["debt_debug"] = debt_finding["_debug"]
 
 #                     # Add lifecycle debug info (deep scan)
 #                     if lifecycle_result and lifecycle_result.get("_debug"):
@@ -294,8 +280,8 @@ def analyze_repo_commits(
                     # Add summary analysis
                     commit_debug_data["analysis_summary"] = {
                         "debt": {
-                            "issues_introduced": debt_result.get("summary", {}).get("total_issues_introduced", 0),
-                            "issues_fixed": debt_result.get("summary", {}).get("total_issues_fixed", 0),
+                            "issues_introduced": debt_finding.get("summary", {}).get("total_issues_introduced", 0),
+                            "issues_fixed": debt_finding.get("summary", {}).get("total_issues_fixed", 0),
                         }
                     }
 
@@ -336,60 +322,60 @@ def analyze_repo_commits(
     save_results(debt_file, debt_results)
     logger.info("Saved debt metrics to %s", debt_file)
 
-    # Save lifecycle results (File Stability Analysis in dashboard)
-    lifecycle_file = repo_out_dir / "lifecycle_metrics.json"
-    save_results(lifecycle_file, lifecycle_results)
-    logger.info("Saved lifecycle metrics to %s (%d commits)", lifecycle_file, len(lifecycle_results))
+#     # Save lifecycle results (File Stability Analysis in dashboard)
+#     lifecycle_file = repo_out_dir / "lifecycle_metrics.json"
+#     save_results(lifecycle_file, lifecycle_results)
+#     logger.info("Saved lifecycle metrics to %s (%d commits)", lifecycle_file, len(lifecycle_results))
+#
+#     # Save destiny results (Code Survival / File Destiny in dashboard)
+#     destiny_file = repo_out_dir / "destiny_metrics.json"
+#     save_results(destiny_file, destiny_results)
+#     logger.info("Saved destiny metrics to %s (%d commits)", destiny_file, len(destiny_results))
 
-    # Save destiny results (Code Survival / File Destiny in dashboard)
-    destiny_file = repo_out_dir / "destiny_metrics.json"
-    save_results(destiny_file, destiny_results)
-    logger.info("Saved destiny metrics to %s (%d commits)", destiny_file, len(destiny_results))
-
-    # ========== ISSUE SURVIVAL ANALYSIS ==========
-    # Extract all issues from debt results and check if they still exist at HEAD
-    # This is the key research metric: "Do AI-introduced issues survive over time?"
-    issue_survival_result = None
-    if debt_results:
-        logger.info("Running issue survival analysis...")
-
-        # Flatten all issues from debt results into the format expected by issue_survival
-        all_issues_for_survival = []
-        for debt_result in debt_results:
-            commit_sha = debt_result.get("commit_hash", "")
-            for file_result in debt_result.get("files", []):
-                file_path = file_result.get("file_path", "")
-                filter_context = file_result.get("issue_filter_context_after", {})
-                for issue in file_result.get("issues_added", []):
-                    all_issues_for_survival.append({
-                        "commit_sha": commit_sha,
-                        "file_path": file_path,
-                        "filter_context": filter_context,
-                        "line": issue.get("line", 0),
-                        "rule_id": issue.get("symbol") or issue.get("rule") or issue.get("type", "unknown"),
-                        "type": issue.get("type", "unknown"),
-                        "severity": issue.get("severity", "unknown"),
-                        "message": issue.get("message", ""),
-                    })
-
-        if all_issues_for_survival:
-            try:
-                issue_survival_result = analyze_issue_survival(
-                    repo_dir=repo_dir,
-                    commit_issues=all_issues_for_survival,
-                )
-
-                # Save issue survival results
-                survival_file = repo_out_dir / "issue_survival.json"
-                save_results(survival_file, issue_survival_result)
-                logger.info(
-                    "Issue Survival: %d/%d issues still exist at HEAD (%.1f%% survival rate)",
-                    issue_survival_result.get("surviving_issues", 0),
-                    issue_survival_result.get("total_issues", 0),
-                    issue_survival_result.get("survival_rate", 0) * 100
-                )
-            except Exception as e:
-                logger.warning("Issue survival analysis failed: %s", e)
+#     # ========== ISSUE SURVIVAL ANALYSIS ==========
+#     # Extract all issues from debt results and check if they still exist at HEAD
+#     # This is the key research metric: "Do AI-introduced issues survive over time?"
+#     issue_survival_result = None
+#     if debt_results:
+#         logger.info("Running issue survival analysis...")
+#
+#         # Flatten all issues from debt results into the format expected by issue_survival
+#         all_issues_for_survival = []
+#         for debt_result in debt_results:
+#             commit_sha = debt_result.get("commit_hash", "")
+#             for file_result in debt_result.get("files", []):
+#                 file_path = file_result.get("file_path", "")
+#                 filter_context = file_result.get("issue_filter_context_after", {})
+#                 for issue in file_result.get("issues_added", []):
+#                     all_issues_for_survival.append({
+#                         "commit_sha": commit_sha,
+#                         "file_path": file_path,
+#                         "filter_context": filter_context,
+#                         "line": issue.get("line", 0),
+#                         "rule_id": issue.get("symbol") or issue.get("rule") or issue.get("type", "unknown"),
+#                         "type": issue.get("type", "unknown"),
+#                         "severity": issue.get("severity", "unknown"),
+#                         "message": issue.get("message", ""),
+#                     })
+#
+#         if all_issues_for_survival:
+#             try:
+#                 issue_survival_result = analyze_issue_survival(
+#                     repo_dir=repo_dir,
+#                     commit_issues=all_issues_for_survival,
+#                 )
+#
+#                 # Save issue survival results
+#                 survival_file = repo_out_dir / "issue_survival.json"
+#                 save_results(survival_file, issue_survival_result)
+#                 logger.info(
+#                     "Issue Survival: %d/%d issues still exist at HEAD (%.1f%% survival rate)",
+#                     issue_survival_result.get("surviving_issues", 0),
+#                     issue_survival_result.get("total_issues", 0),
+#                     issue_survival_result.get("survival_rate", 0) * 100
+#                 )
+#             except Exception as e:
+#                 logger.warning("Issue survival analysis failed: %s", e)
 
     # Calculate summary statistics
     total_introduced = sum(
@@ -418,13 +404,13 @@ def analyze_repo_commits(
     }
 
     # Add issue survival metrics to summary (key research metric)
-    if issue_survival_result:
-        summary["issue_survival"] = {
-            "total_issues": issue_survival_result.get("total_issues", 0),
-            "surviving_issues": issue_survival_result.get("surviving_issues", 0),
-            "fixed_issues": issue_survival_result.get("fixed_issues", 0),
-            "survival_rate": issue_survival_result.get("survival_rate", 0),
-        }
+    # if issue_survival_result:
+    #     summary["issue_survival"] = {
+    #         "total_issues": issue_survival_result.get("total_issues", 0),
+    #         "surviving_issues": issue_survival_result.get("surviving_issues", 0),
+    #         "fixed_issues": issue_survival_result.get("fixed_issues", 0),
+    #         "survival_rate": issue_survival_result.get("survival_rate", 0),
+    #     }
 
     # Save summary
     summary_file = repo_out_dir / "summary.json"
